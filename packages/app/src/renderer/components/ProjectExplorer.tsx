@@ -6,6 +6,7 @@ import {
   FileJson,
   FileText,
   Folder,
+  Play,
   Plus,
   Trash2,
   X,
@@ -70,7 +71,7 @@ function countFiles(node: TreeNode): number {
 
 function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
   const [expanded, setExpanded] = useState(true);
-  const { activeTabPath, openFile, deleteFile } = useIdeStore();
+  const { activeTabPath, isRunning, openFile, deleteFile, startCaseRun } = useIdeStore();
 
   if (node.kind === 'folder') {
     const fileCount = countFiles(node);
@@ -138,9 +139,24 @@ function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
         </span>
       </span>
 
-      {canDelete && (
-        <InlineDeleteControl label={node.name} onConfirm={() => void deleteFile(node.relPath)} />
-      )}
+      <span
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {node.name.endsWith('.tc.json') && (
+          <button
+            className="btn-icon"
+            title={`Jalankan ${node.name}`}
+            disabled={isRunning}
+            onClick={() => void startCaseRun(node.relPath)}
+          >
+            <Play size={12} />
+          </button>
+        )}
+        {canDelete && (
+          <InlineDeleteControl label={node.name} onConfirm={() => void deleteFile(node.relPath)} />
+        )}
+      </span>
     </div>
   );
 }

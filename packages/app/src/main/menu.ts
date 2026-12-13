@@ -94,6 +94,33 @@ export function installApplicationMenu(getMainWindow: () => BrowserWindow | null
           click: () => sendAction('run:start'),
         },
         {
+          label: 'Run Active Test Case',
+          accelerator: 'CmdOrCtrl+F5',
+          click: () => sendAction('run:startCase'),
+        },
+        {
+          label: 'Debug Active Test Case',
+          accelerator: 'CmdOrCtrl+Shift+F5',
+          click: () => sendAction('run:debugCase'),
+        },
+        { type: 'separator' },
+        {
+          label: 'Pause',
+          accelerator: 'F6',
+          click: () => sendAction('run:debugPause'),
+        },
+        {
+          label: 'Continue / Resume',
+          accelerator: 'F8',
+          click: () => sendAction('run:debugResume'),
+        },
+        {
+          label: 'Step Over',
+          accelerator: 'F10',
+          click: () => sendAction('run:debugStepOver'),
+        },
+        { type: 'separator' },
+        {
           label: 'Stop Execution',
           accelerator: 'Shift+F5',
           click: () => sendAction('run:stop'),

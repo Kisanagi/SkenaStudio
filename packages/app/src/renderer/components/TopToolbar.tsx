@@ -6,11 +6,13 @@ import {
   FolderOpen,
   GitBranch,
   Monitor,
+  Pause,
   Play,
   Settings,
   Smartphone,
   Sparkles,
   Square,
+  StepForward,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,6 +30,8 @@ export function TopToolbar() {
     selectedSuite,
     isHeaded,
     isRunning,
+    isDebugMode,
+    debugPaused,
     setSelectedBrowser,
     setSelectedProfile,
     setSelectedSuite,
@@ -41,6 +45,9 @@ export function TopToolbar() {
     setRecorderModalMode,
     deleteFile,
     startRun,
+    debugPause,
+    debugResume,
+    debugStepOver,
     stopRun,
   } = useIdeStore();
   const lang = settings.language;
@@ -156,9 +163,34 @@ export function TopToolbar() {
               <Play size={14} /> {t(lang, 'run')}
             </button>
           ) : (
-            <button className="btn btn-danger" onClick={() => void stopRun()}>
-              <Square size={14} /> {t(lang, 'stop')}
-            </button>
+            <>
+              {isDebugMode &&
+                (!debugPaused ? (
+                  <button className="btn" title="Pause (F6)" onClick={() => void debugPause()}>
+                    <Pause size={13} /> {t(lang, 'pause')}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      className="btn btn-primary"
+                      title="Continue (F8)"
+                      onClick={() => void debugResume()}
+                    >
+                      <Play size={13} /> {t(lang, 'resume')}
+                    </button>
+                    <button
+                      className="btn"
+                      title="Step Over (F10)"
+                      onClick={() => void debugStepOver()}
+                    >
+                      <StepForward size={13} /> {t(lang, 'stepOver')}
+                    </button>
+                  </>
+                ))}
+              <button className="btn btn-danger" onClick={() => void stopRun()}>
+                <Square size={14} /> {t(lang, 'stop')}
+              </button>
+            </>
           )}
 
           <button

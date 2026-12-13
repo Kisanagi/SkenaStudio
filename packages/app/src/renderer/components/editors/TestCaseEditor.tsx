@@ -1,6 +1,22 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
+import { validateTestCaseStatic } from '@skena/core/validator';
 import { TestCaseSchema, type TestCase, type TestStep } from '@skena/schema';
-import { ArrowDown, ArrowUp, Code2, Plus, Table2, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Bug,
+  CheckCircle2,
+  Code2,
+  Pause,
+  Play,
+  Plus,
+  SkipForward,
+  Square,
+  StepForward,
+  Table2,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIdeStore } from '../../store/useIdeStore.js';
 
@@ -10,10 +26,31 @@ interface Props {
   onChange: (next: string) => void;
 }
 
-export function TestCaseEditor({ content, onChange }: Props) {
-  const { keywords, project, settings } = useIdeStore();
+export function TestCaseEditor({ relPath, content, onChange }: Props) {
+  const {
+    keywords,
+    project,
+    selectedProfile,
+    settings,
+    isRunning,
+    isDebugMode,
+    debugPaused,
+    breakpointsByCase,
+    toggleBreakpoint,
+    startCaseRun,
+    debugPause,
+    debugResume,
+    debugStepOver,
+    stopRun,
+    setBottomTab,
+  } = useIdeStore();
   const [viewMode, setViewMode] = useState<'manual' | 'script'>('manual');
+  const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
   const completionDisposableRef = useRef<{ dispose: () => void } | null>(null);
+
+  useEffect(() => {
+    setSelectedStepIds([]);
+  }, [relPath]);
 
   useEffect(() => {
     return () => {
@@ -29,6 +66,29 @@ export function TestCaseEditor({ content, onChange }: Props) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }
   }, [content]);
+
+  const staticIssues = useMemo(() => {
+    if (!parsed.ok) return [];
+    return validateTestCaseStatic(parsed.data, {
+      file: relPath,
+      knownKeywords: keywords.map((k) => k.name),
+      objectIds: project?.objectIds,
+      apiRequestIds: project?.apiRequestIds,
+      checkpointIds: project?.checkpointIds,
+      profileVariableNames: project?.profileVariables[selectedProfile],
+    });
+  }, [parsed, relPath, keywords, project, selectedProfile]);
+
+  const errorCount = staticIssues.filter((i) => i.severity === 'error').length;
+  const warningCount = staticIssues.filter((i) => i.severity === 'warning').length;
+  const breakpoints = breakpointsByCase[relPath] ?? [];
+  const isPausedHere = Boolean(parsed.ok && debugPaused && debugPaused.caseId === parsed.data.id);
+
+  const toggleSelectStep = (stepId: string) => {
+    setSelectedStepIds((prev) =>
+      prev.includes(stepId) ? prev.filter((id) => id !== stepId) : [...prev, stepId],
+    );
+  };
 
   const updateCase = (updater: (tc: TestCase) => TestCase) => {
     if (!parsed.ok) return;
@@ -116,8 +176,16 @@ export function TestCaseEditor({ content, onChange }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', gap: 6 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             className={`btn ${viewMode === 'manual' ? 'btn-primary' : ''}`}
             onClick={() => setViewMode('manual')}
@@ -130,6 +198,66 @@ export function TestCaseEditor({ content, onChange }: Props) {
           >
             <Code2 size={14} /> Script Mode (Monaco)
           </button>
+
+          {parsed.ok && (
+            <>
+              <button
+                className="btn btn-primary"
+                disabled={isRunning}
+                title="Jalankan hanya Test Case ini (Ctrl+F5)"
+                onClick={() => void startCaseRun(relPath)}
+              >
+                <Play size={14} /> Run Case
+              </button>
+              <button
+                className="btn"
+                disabled={isRunning}
+                title="Debug step-by-step dengan breakpoint (Ctrl+Shift+F5)"
+                onClick={() => void startCaseRun(relPath, { debug: true })}
+              >
+                <Bug size={14} /> Debug
+              </button>
+              {selectedStepIds.length > 0 && (
+                <button
+                  className="btn"
+                  disabled={isRunning}
+                  title="Jalankan hanya step yang dipilih"
+                  onClick={() => void startCaseRun(relPath, { stepIds: selectedStepIds })}
+                >
+                  <Play size={13} /> Run Selected ({selectedStepIds.length})
+                </button>
+              )}
+              <button
+                className="btn"
+                style={{
+                  borderColor:
+                    errorCount > 0
+                      ? 'var(--danger)'
+                      : warningCount > 0
+                        ? 'var(--warning)'
+                        : 'var(--success)',
+                  color:
+                    errorCount > 0
+                      ? 'var(--danger)'
+                      : warningCount > 0
+                        ? 'var(--warning)'
+                        : 'var(--success)',
+                }}
+                title="Lihat detail validasi statis di panel Masalah"
+                onClick={() => setBottomTab('problems')}
+              >
+                {errorCount > 0 || warningCount > 0 ? (
+                  <>
+                    <AlertTriangle size={13} /> {errorCount} error · {warningCount} warn
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={13} /> Valid
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
 
         {viewMode === 'manual' && parsed.ok && (
@@ -138,6 +266,46 @@ export function TestCaseEditor({ content, onChange }: Props) {
           </button>
         )}
       </div>
+
+      {isRunning && isDebugMode && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '8px 12px',
+            borderRadius: 6,
+            border: `1px solid ${debugPaused ? 'var(--warning)' : 'var(--accent)'}`,
+            background: debugPaused ? 'rgba(245, 158, 11, 0.12)' : 'rgba(59, 130, 246, 0.1)',
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 600 }}>
+            {debugPaused
+              ? `⏸ Paused at ${debugPaused.stepId} (${debugPaused.keyword}) — ${debugPaused.reason}`
+              : '🐞 Debug session berjalan…'}
+          </span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {!debugPaused ? (
+              <button className="btn" onClick={() => void debugPause()}>
+                <Pause size={13} /> Jeda (F6)
+              </button>
+            ) : (
+              <>
+                <button className="btn btn-primary" onClick={() => void debugResume()}>
+                  <Play size={13} /> Lanjut (F8)
+                </button>
+                <button className="btn" onClick={() => void debugStepOver()}>
+                  <StepForward size={13} /> Step Over (F10)
+                </button>
+              </>
+            )}
+            <button className="btn btn-danger" onClick={() => void stopRun()}>
+              <Square size={12} /> Stop
+            </button>
+          </div>
+        </div>
+      )}
 
       {viewMode === 'script' || !parsed.ok ? (
         <div style={{ flex: 1, minHeight: 320, border: '1px solid var(--border)' }}>
@@ -178,12 +346,18 @@ export function TestCaseEditor({ content, onChange }: Props) {
           <table className="grid">
             <thead>
               <tr>
+                <th style={{ width: 28 }} title="Breakpoint (klik untuk toggle)">
+                  BP
+                </th>
+                <th style={{ width: 28 }} title="Pilih step untuk Run Selected">
+                  Sel
+                </th>
                 <th style={{ width: 32 }}>On</th>
-                <th style={{ width: 90 }}>ID</th>
+                <th style={{ width: 92 }}>ID</th>
                 <th style={{ width: 170 }}>Keyword</th>
                 <th>Arguments</th>
-                <th style={{ width: 180 }}>Description</th>
-                <th style={{ width: 96 }}>Actions</th>
+                <th style={{ width: 170 }}>Description</th>
+                <th style={{ width: 120 }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -192,9 +366,54 @@ export function TestCaseEditor({ content, onChange }: Props) {
                 const argKeys = Array.from(
                   new Set([...(kwMeta?.argNames ?? []), ...Object.keys(step.args)]),
                 );
+                const hasBp = breakpoints.includes(step.id);
+                const isSelected = selectedStepIds.includes(step.id);
+                const isRowPaused = Boolean(isPausedHere && debugPaused?.stepId === step.id);
+                const stepIssues = staticIssues.filter((i) => i.stepId === step.id);
+                const stepHasError = stepIssues.some((i) => i.severity === 'error');
 
                 return (
-                  <tr key={`${step.id}-${idx}`}>
+                  <tr
+                    key={`${step.id}-${idx}`}
+                    style={{
+                      background: isRowPaused
+                        ? 'rgba(245, 158, 11, 0.18)'
+                        : stepHasError
+                          ? 'rgba(239, 68, 68, 0.08)'
+                          : undefined,
+                    }}
+                  >
+                    <td style={{ textAlign: 'center' }}>
+                      <button
+                        className="btn-icon"
+                        title={
+                          hasBp
+                            ? `Hapus breakpoint di ${step.id}`
+                            : `Pasang breakpoint di ${step.id}`
+                        }
+                        onClick={() => toggleBreakpoint(relPath, step.id)}
+                        style={{ padding: 2 }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            width: 10,
+                            height: 10,
+                            borderRadius: '50%',
+                            background: hasBp ? 'var(--danger)' : 'transparent',
+                            border: `1.5px solid ${hasBp ? 'var(--danger)' : 'var(--border)'}`,
+                          }}
+                        />
+                      </button>
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        title="Pilih untuk Run Selected Steps"
+                        checked={isSelected}
+                        onChange={() => toggleSelectStep(step.id)}
+                      />
+                    </td>
                     <td>
                       <input
                         type="checkbox"
@@ -203,11 +422,16 @@ export function TestCaseEditor({ content, onChange }: Props) {
                       />
                     </td>
                     <td>
-                      <input
-                        style={{ width: '100%' }}
-                        value={step.id}
-                        onChange={(e) => updateStep(idx, { id: e.target.value })}
-                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {isRowPaused && (
+                          <span style={{ color: 'var(--warning)', fontWeight: 700 }}>▶</span>
+                        )}
+                        <input
+                          style={{ width: '100%' }}
+                          value={step.id}
+                          onChange={(e) => updateStep(idx, { id: e.target.value })}
+                        />
+                      </div>
                     </td>
                     <td>
                       <select
@@ -278,6 +502,24 @@ export function TestCaseEditor({ content, onChange }: Props) {
                           );
                         })}
                       </div>
+                      {stepIssues.length > 0 && (
+                        <div
+                          style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}
+                        >
+                          {stepIssues.map((issue, issueIdx) => (
+                            <span
+                              key={issueIdx}
+                              style={{
+                                fontSize: 11,
+                                color:
+                                  issue.severity === 'error' ? 'var(--danger)' : 'var(--warning)',
+                              }}
+                            >
+                              {issue.severity === 'error' ? '✖' : '⚠'} {issue.message}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <input
@@ -288,13 +530,25 @@ export function TestCaseEditor({ content, onChange }: Props) {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 2 }}>
-                        <button className="btn-icon" onClick={() => moveStep(idx, -1)}>
+                        <button
+                          className="btn-icon"
+                          title={`Run from ${step.id}`}
+                          disabled={isRunning}
+                          onClick={() => void startCaseRun(relPath, { fromStepId: step.id })}
+                        >
+                          <SkipForward size={13} />
+                        </button>
+                        <button className="btn-icon" title="Naik" onClick={() => moveStep(idx, -1)}>
                           <ArrowUp size={13} />
                         </button>
-                        <button className="btn-icon" onClick={() => moveStep(idx, 1)}>
+                        <button className="btn-icon" title="Turun" onClick={() => moveStep(idx, 1)}>
                           <ArrowDown size={13} />
                         </button>
-                        <button className="btn-icon" onClick={() => removeStep(idx)}>
+                        <button
+                          className="btn-icon"
+                          title="Hapus step"
+                          onClick={() => removeStep(idx)}
+                        >
                           <Trash2 size={13} />
                         </button>
                       </div>

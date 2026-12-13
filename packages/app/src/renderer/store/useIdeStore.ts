@@ -8,6 +8,7 @@ import type {
   ReportEntry,
   RunnerExitPayload,
   TreeNode,
+  ValidationIssueDto,
 } from '../../shared/ipc.js';
 
 function collectFilePaths(nodes: TreeNode[], out = new Set<string>()): Set<string> {
@@ -53,6 +54,23 @@ export interface HealedSuggestion {
   timestamp: string;
 }
 
+export interface DebugPausedState {
+  caseId: string;
+  stepId: string;
+  stepIndex: number;
+  keyword: string;
+  reason: 'breakpoint' | 'step' | 'pause';
+  variables: Record<string, unknown>;
+  profileVariables: Record<string, unknown>;
+}
+
+export interface RunCaseOptions {
+  fromStepId?: string;
+  stepIds?: string[];
+  debug?: boolean;
+  startPaused?: boolean;
+}
+
 interface IdeState {
   settings: AppSettings;
   project: ProjectSummary | null;
@@ -65,12 +83,18 @@ interface IdeState {
   selectedSuite: string;
   isHeaded: boolean;
   isRunning: boolean;
+  isDebugMode: boolean;
+  debugTargetCasePath: string | null;
+  debugPaused: DebugPausedState | null;
+  breakpointsByCase: Record<string, string[]>;
+  watchExpressions: string[];
+  projectIssues: ValidationIssueDto[];
   logs: LogLine[];
   stepStatuses: StepStatusItem[];
   healedSuggestions: HealedSuggestion[];
   activeReportHtml: string | null;
   activeReportRelPath: string | null;
-  bottomTab: 'console' | 'steps' | 'healing' | 'report';
+  bottomTab: 'console' | 'steps' | 'variables' | 'problems' | 'healing' | 'report';
   showWelcomeModal: boolean;
   showSettingsModal: boolean;
   showGitModal: boolean;
@@ -102,7 +126,13 @@ interface IdeState {
   setSelectedProfile: (profile: string) => void;
   setSelectedSuite: (suite: string) => void;
   setIsHeaded: (isHeaded: boolean) => void;
-  setBottomTab: (tab: 'console' | 'steps' | 'healing' | 'report') => void;
+  setBottomTab: (
+    tab: 'console' | 'steps' | 'variables' | 'problems' | 'healing' | 'report',
+  ) => void;
+  toggleBreakpoint: (caseRelPath: string, stepId: string) => void;
+  addWatchExpression: (expr: string) => void;
+  removeWatchExpression: (expr: string) => void;
+  validateCurrentProject: () => Promise<void>;
   setShowWelcomeModal: (show: boolean) => void;
   setShowSettingsModal: (show: boolean) => void;
   setShowGitModal: (show: boolean) => void;
@@ -113,6 +143,10 @@ interface IdeState {
   acceptHealing: (suggestion: HealedSuggestion) => Promise<void>;
   rejectHealing: (id: string) => void;
   startRun: (suiteOverride?: string) => Promise<void>;
+  startCaseRun: (caseRelPath: string, opts?: RunCaseOptions) => Promise<void>;
+  debugPause: () => Promise<void>;
+  debugResume: () => Promise<void>;
+  debugStepOver: () => Promise<void>;
   stopRun: () => Promise<void>;
   handleRunnerEvent: (event: EngineEvent) => void;
   handleRunnerExit: (payload: RunnerExitPayload) => Promise<void>;
@@ -140,6 +174,12 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   selectedSuite: '',
   isHeaded: false,
   isRunning: false,
+  isDebugMode: false,
+  debugTargetCasePath: null,
+  debugPaused: null,
+  breakpointsByCase: {},
+  watchExpressions: ['baseUrl'],
+  projectIssues: [],
   logs: [],
   stepStatuses: [],
   healedSuggestions: [],
@@ -177,15 +217,20 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     const res = await api.openProject({ projectDir: dir });
     if (!res.ok) return res.error;
 
-    const [settings, reports] = await Promise.all([
+    const [settings, reports, issues] = await Promise.all([
       api.getSettings(),
       api.listReports(res.project.rootDir),
+      api.validateProject({
+        projectDir: res.project.rootDir,
+        profileName: res.project.profiles[0] ?? res.project.config.defaultProfile,
+      }),
     ]);
 
     set({
       project: res.project,
       settings,
       reports,
+      projectIssues: issues,
       openTabs: [],
       activeTabPath: null,
       selectedBrowser: res.project.config.defaultBrowser,
@@ -224,8 +269,14 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     if (!api || !project) return;
     const res = await api.openProject({ projectDir: project.rootDir });
     if (res.ok) {
-      const reports = await api.listReports(res.project.rootDir);
       const state = get();
+      const nextProfile = res.project.profiles.includes(state.selectedProfile)
+        ? state.selectedProfile
+        : (res.project.profiles[0] ?? res.project.config.defaultProfile);
+      const [reports, issues] = await Promise.all([
+        api.listReports(res.project.rootDir),
+        api.validateProject({ projectDir: res.project.rootDir, profileName: nextProfile }),
+      ]);
       const existingFiles = collectFilePaths(res.project.tree);
       const nextTabs = state.openTabs.filter((tab) => existingFiles.has(tab.relPath));
       const nextActiveTab =
@@ -235,9 +286,6 @@ export const useIdeStore = create<IdeState>((set, get) => ({
       const nextSuite = res.project.testSuites.includes(state.selectedSuite)
         ? state.selectedSuite
         : (res.project.testSuites[0] ?? '');
-      const nextProfile = res.project.profiles.includes(state.selectedProfile)
-        ? state.selectedProfile
-        : (res.project.profiles[0] ?? res.project.config.defaultProfile);
       const reportStillExists =
         state.activeReportRelPath !== null &&
         reports.some((r) => r.relPath === state.activeReportRelPath);
@@ -245,6 +293,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
       set({
         project: res.project,
         reports,
+        projectIssues: issues,
         openTabs: nextTabs,
         activeTabPath: nextActiveTab,
         selectedSuite: nextSuite,
@@ -413,10 +462,62 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   },
 
   setSelectedBrowser: (selectedBrowser) => set({ selectedBrowser }),
-  setSelectedProfile: (selectedProfile) => set({ selectedProfile }),
+  setSelectedProfile: (selectedProfile) => {
+    set({ selectedProfile });
+    void get().validateCurrentProject();
+  },
   setSelectedSuite: (selectedSuite) => set({ selectedSuite }),
   setIsHeaded: (isHeaded) => set({ isHeaded }),
   setBottomTab: (bottomTab) => set({ bottomTab }),
+
+  toggleBreakpoint: (caseRelPath, stepId) => {
+    set((state) => {
+      const current = state.breakpointsByCase[caseRelPath] ?? [];
+      const next = current.includes(stepId)
+        ? current.filter((id) => id !== stepId)
+        : [...current, stepId];
+      if (state.isRunning && state.isDebugMode && state.debugTargetCasePath === caseRelPath) {
+        void window.skena?.sendDebugCommand({ type: 'setBreakpoints', stepIds: next });
+      }
+      return {
+        breakpointsByCase: {
+          ...state.breakpointsByCase,
+          [caseRelPath]: next,
+        },
+      };
+    });
+  },
+
+  addWatchExpression: (expr) => {
+    const trimmed = expr.trim();
+    if (!trimmed) return;
+    set((state) =>
+      state.watchExpressions.includes(trimmed)
+        ? state
+        : { watchExpressions: [...state.watchExpressions, trimmed] },
+    );
+  },
+
+  removeWatchExpression: (expr) => {
+    set((state) => ({
+      watchExpressions: state.watchExpressions.filter((item) => item !== expr),
+    }));
+  },
+
+  validateCurrentProject: async () => {
+    const api = window.skena;
+    const { project, selectedProfile } = get();
+    if (!api || !project) return;
+    try {
+      const issues = await api.validateProject({
+        projectDir: project.rootDir,
+        profileName: selectedProfile,
+      });
+      set({ projectIssues: issues });
+    } catch {
+      // Ignore transient parse failures while user is typing.
+    }
+  },
   setShowWelcomeModal: (showWelcomeModal) => set({ showWelcomeModal }),
   setShowSettingsModal: (showSettingsModal) => set({ showSettingsModal }),
   setShowGitModal: (showGitModal) => set({ showGitModal }),
@@ -463,6 +564,9 @@ export const useIdeStore = create<IdeState>((set, get) => ({
 
     set({
       isRunning: true,
+      isDebugMode: false,
+      debugTargetCasePath: null,
+      debugPaused: null,
       logs: [
         {
           timestamp: new Date().toLocaleTimeString(),
@@ -477,9 +581,12 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     const res = await api.startRun({
       projectDir: project.rootDir,
       suiteRef,
+      targetType: 'suite',
       browser: selectedBrowser,
       profile: selectedProfile,
       headed: isHeaded,
+      debug: false,
+      startPaused: false,
     });
     if (!res.ok) {
       set((state) => ({
@@ -492,12 +599,109 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     }
   },
 
+  startCaseRun: async (caseRelPath, opts) => {
+    const api = window.skena;
+    const { project, selectedBrowser, selectedProfile, isHeaded, openTabs, breakpointsByCase } =
+      get();
+    if (!api || !project || !caseRelPath) return;
+
+    const dirtyTab = openTabs.find((t) => t.relPath === caseRelPath && t.isDirty);
+    if (dirtyTab) {
+      await get().saveTab(caseRelPath);
+    }
+
+    const debug = Boolean(opts?.debug);
+    const breakpoints = breakpointsByCase[caseRelPath] ?? [];
+    const startPaused = debug ? (opts?.startPaused ?? breakpoints.length === 0) : false;
+    const modeLabel = debug
+      ? 'Debugging'
+      : opts?.fromStepId
+        ? `Running from ${opts.fromStepId}`
+        : opts?.stepIds && opts.stepIds.length > 0
+          ? `Running ${opts.stepIds.length} selected step(s)`
+          : 'Running';
+
+    const caseIssues = get().projectIssues.filter(
+      (i) => i.file === caseRelPath && i.severity === 'error',
+    );
+    const preflightLogs: LogLine[] = caseIssues.map((issue) => ({
+      timestamp: new Date().toLocaleTimeString(),
+      level: 'warn',
+      text: `⚠ Pre-flight [${issue.stepId ?? caseRelPath}]: ${issue.message}`,
+    }));
+
+    set({
+      isRunning: true,
+      isDebugMode: debug,
+      debugTargetCasePath: debug ? caseRelPath : null,
+      debugPaused: null,
+      logs: [
+        ...preflightLogs,
+        {
+          timestamp: new Date().toLocaleTimeString(),
+          level: 'info',
+          text: `${modeLabel} "${caseRelPath}" (${selectedBrowser} / ${selectedProfile})...`,
+        },
+      ],
+      stepStatuses: [],
+      bottomTab: debug ? 'variables' : 'steps',
+    });
+
+    const res = await api.startRun({
+      projectDir: project.rootDir,
+      suiteRef: caseRelPath,
+      targetType: 'case',
+      browser: selectedBrowser,
+      profile: selectedProfile,
+      headed: debug ? true : isHeaded,
+      fromStepId: opts?.fromStepId,
+      stepIds: opts?.stepIds,
+      debug,
+      breakpoints,
+      startPaused,
+    });
+
+    if (!res.ok) {
+      set((state) => ({
+        isRunning: false,
+        isDebugMode: false,
+        debugTargetCasePath: null,
+        debugPaused: null,
+        logs: [
+          ...state.logs,
+          { timestamp: new Date().toLocaleTimeString(), level: 'error', text: res.error },
+        ],
+      }));
+    }
+  },
+
+  debugPause: async () => {
+    const api = window.skena;
+    if (!api || !get().isRunning || !get().isDebugMode) return;
+    await api.sendDebugCommand({ type: 'pause' });
+  },
+
+  debugResume: async () => {
+    const api = window.skena;
+    if (!api || !get().isRunning || !get().isDebugMode) return;
+    await api.sendDebugCommand({ type: 'resume' });
+  },
+
+  debugStepOver: async () => {
+    const api = window.skena;
+    if (!api || !get().isRunning || !get().isDebugMode) return;
+    await api.sendDebugCommand({ type: 'stepOver' });
+  },
+
   stopRun: async () => {
     const api = window.skena;
     if (!api) return;
     await api.stopRun();
     set((state) => ({
       isRunning: false,
+      isDebugMode: false,
+      debugTargetCasePath: null,
+      debugPaused: null,
       logs: [
         ...state.logs,
         {
@@ -592,6 +796,37 @@ export const useIdeStore = create<IdeState>((set, get) => ({
             healedSuggestions: [...state.healedSuggestions, suggestion],
           };
         }
+        case 'debug:paused':
+          logs.push({
+            timestamp: time,
+            level: 'warn',
+            text: `    ⏸ Paused at ${ev.stepId} (${ev.keyword}) [${ev.reason}]`,
+          });
+          return {
+            logs,
+            stepStatuses,
+            bottomTab: 'variables',
+            debugPaused: {
+              caseId: ev.caseId,
+              stepId: ev.stepId,
+              stepIndex: ev.stepIndex,
+              keyword: ev.keyword,
+              reason: ev.reason,
+              variables: ev.variables,
+              profileVariables: ev.profileVariables,
+            },
+          };
+        case 'debug:resumed':
+          logs.push({
+            timestamp: time,
+            level: 'info',
+            text: `    ▶ Resumed at ${ev.stepId} (${ev.mode})`,
+          });
+          return {
+            logs,
+            stepStatuses,
+            debugPaused: null,
+          };
         case 'log':
           logs.push({
             timestamp: time,
@@ -606,7 +841,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   },
 
   handleRunnerExit: async (payload) => {
-    set({ isRunning: false });
+    set({ isRunning: false, isDebugMode: false, debugTargetCasePath: null, debugPaused: null });
     await get().refreshProject();
     if (payload.htmlReportPath) {
       await get().openReportHtml(payload.htmlReportPath);

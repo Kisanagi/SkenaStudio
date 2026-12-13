@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./validator": {
+      "types": "./dist/validator.d.ts",
+      "import": "./dist/validator.js"
     }
   },
   "scripts": {
@@ -30,5 +34,14 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.7"
+  },
+  "homepage": "https://github.com/Kisanagi/SkenaStudio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kisanagi/SkenaStudio.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/Kisanagi/SkenaStudio/issues"
   }
 }

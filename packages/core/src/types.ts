@@ -10,6 +10,7 @@ import type {
   TestSuite,
 } from '@skena/schema';
 import type { z } from 'zod';
+import type { DebugController } from './debugger.js';
 import type { EngineEvent, LogLevel, RunStatus } from './events.js';
 
 export type KeywordCategory =
@@ -65,6 +66,7 @@ export interface ExecutionContext {
   ) => Promise<{ tracePath?: string; videoPath?: string }>;
   cleanupHooks: Array<() => Promise<void>>;
   signal?: AbortSignal;
+  debugger?: DebugController;
 }
 
 export interface KeywordDefinition<TArgs = Record<string, unknown>> {

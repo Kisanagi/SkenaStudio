@@ -115,15 +115,28 @@ export async function openExistingProject(projectDir: string): Promise<ProjectSu
 
   const testCasePaths = Array.from(loaded.testCases.keys()).filter((k) => k.endsWith('.tc.json'));
   const suitePaths = Array.from(loaded.testSuites.keys()).filter((k) => k.endsWith('.suite.json'));
+  const apiRequestIds = Array.from(
+    new Set(Array.from(loaded.apiRequests.values()).map((r) => r.id)),
+  ).sort();
+  const checkpointIds = Array.from(
+    new Set(Array.from(loaded.checkpoints.values()).map((c) => c.id)),
+  ).sort();
+  const profileVariables: Record<string, string[]> = {};
+  for (const [name, prof] of loaded.profiles.entries()) {
+    profileVariables[name] = Object.keys(prof.variables).sort();
+  }
 
   return {
     rootDir: root,
     config: loaded.config,
     tree,
     profiles: Array.from(loaded.profiles.keys()).sort(),
+    profileVariables,
     testSuites: suitePaths.sort(),
     testCases: testCasePaths.sort(),
     objectIds: Array.from(loaded.objects.keys()).sort(),
+    apiRequestIds,
+    checkpointIds,
   };
 }
 

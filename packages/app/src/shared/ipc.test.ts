@@ -3,8 +3,10 @@ import {
   AppInfoResponseSchema,
   AppSettingsSchema,
   CreateProjectRequestSchema,
+  DebugCommandSchema,
   KeywordMetaSchema,
   StartRunRequestSchema,
+  ValidationIssueSchema,
 } from './ipc.js';
 
 describe('@skena/app IPC schemas', () => {
@@ -45,5 +47,27 @@ describe('@skena/app IPC schemas', () => {
         argNames: ['objectId', 'selector'],
       }).argNames,
     ).toContain('objectId');
+
+    const debugRun = StartRunRequestSchema.parse({
+      projectDir: 'examples/demo-project',
+      suiteRef: 'Test Cases/login.tc.json',
+      targetType: 'case',
+      browser: 'chromium',
+      profile: 'default',
+      debug: true,
+      breakpoints: ['step-2'],
+      fromStepId: 'step-1',
+    });
+    expect(debugRun.targetType).toBe('case');
+    expect(debugRun.debug).toBe(true);
+    expect(DebugCommandSchema.parse({ type: 'stepOver' }).type).toBe('stepOver');
+    expect(
+      ValidationIssueSchema.parse({
+        severity: 'error',
+        file: 'Test Cases/login.tc.json',
+        stepId: 'step-2',
+        message: 'Missing objectId',
+      }).severity,
+    ).toBe('error');
   });
 });

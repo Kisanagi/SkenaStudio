@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseEvent, type EngineEvent } from '@skena/core';
-import type { RunnerExitPayload, StartRunRequest } from '../shared/ipc.js';
+import type { DebugCommand, RunnerExitPayload, StartRunRequest } from '../shared/ipc.js';
 
 function resolveCliBinPath(): string {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
@@ -59,6 +59,24 @@ export class RunnerService {
       reportDir,
       '--ndjson',
     ];
+    if (req.targetType === 'case') {
+      args.push('--case');
+    }
+    if (req.fromStepId) {
+      args.push('--from-step', req.fromStepId);
+    }
+    if (req.stepIds && req.stepIds.length > 0) {
+      args.push('--steps', req.stepIds.join(','));
+    }
+    if (req.debug) {
+      args.push('--debug');
+      if (req.breakpoints && req.breakpoints.length > 0) {
+        args.push('--breakpoints', req.breakpoints.join(','));
+      }
+      if (req.startPaused) {
+        args.push('--start-paused');
+      }
+    }
     if (req.headed) {
       args.push('--headed');
     }
@@ -72,7 +90,7 @@ export class RunnerService {
     const child = spawn(process.execPath, args, {
       cwd: req.projectDir,
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;
 
@@ -133,6 +151,13 @@ export class RunnerService {
         htmlReportPath: null,
       });
     });
+  }
+
+  sendDebugCommand(cmd: DebugCommand): void {
+    if (!this.child || !this.child.stdin || this.child.stdin.destroyed) {
+      throw new Error('No active debug session');
+    }
+    this.child.stdin.write(`${JSON.stringify(cmd)}\n`);
   }
 
   stop(): boolean {

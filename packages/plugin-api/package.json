@@ -36,5 +36,14 @@
   "devDependencies": {
     "@types/node": "^22.10.7",
     "exceljs": "^4.4.0"
+  },
+  "homepage": "https://github.com/Kisanagi/SkenaStudio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kisanagi/SkenaStudio.git",
+    "directory": "packages/plugin-api"
+  },
+  "bugs": {
+    "url": "https://github.com/Kisanagi/SkenaStudio/issues"
   }
 }

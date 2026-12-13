@@ -63,6 +63,22 @@ export const EngineEventSchema = z.discriminatedUnion('type', [
     healedValue: z.string(),
   }),
   BaseEventSchema.extend({
+    type: z.literal('debug:paused'),
+    caseId: z.string(),
+    stepId: z.string(),
+    stepIndex: z.number().int().nonnegative(),
+    keyword: z.string(),
+    reason: z.enum(['breakpoint', 'step', 'pause']),
+    variables: z.record(z.unknown()),
+    profileVariables: z.record(z.unknown()),
+  }),
+  BaseEventSchema.extend({
+    type: z.literal('debug:resumed'),
+    caseId: z.string(),
+    stepId: z.string(),
+    mode: z.enum(['continue', 'step']),
+  }),
+  BaseEventSchema.extend({
     type: z.literal('log'),
     level: LogLevelSchema,
     message: z.string(),

@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BrowserType, TestCase, TestSuite } from '@skena/schema';
 import { loadTestData, type DataRow } from './data-loader.js';
+import type { DebugController } from './debugger.js';
 import { EventBus } from './event-bus.js';
 import type { LogLevel, RunStatus } from './events.js';
 import type { KeywordRegistry } from './registry.js';
@@ -13,6 +14,11 @@ import type {
   SuiteRunResult,
 } from './types.js';
 import { resolveVariables } from './variables.js';
+
+export interface StepFilterOptions {
+  fromStepId?: string;
+  stepIds?: string[];
+}
 
 export interface RunSuiteOptions {
   project: LoadedProject;
@@ -30,6 +36,27 @@ export interface RunSuiteOptions {
   variableOverrides?: Record<string, unknown>;
   workers?: number;
   signal?: AbortSignal;
+  debugger?: DebugController;
+}
+
+export interface RunSingleCaseOptions {
+  project: LoadedProject;
+  caseRef: string;
+  registry: KeywordRegistry;
+  eventBus?: EventBus;
+  browser?: BrowserType;
+  browserExecutablePath?: string;
+  profileName?: string;
+  headless?: boolean;
+  recordTrace?: boolean;
+  recordVideo?: boolean;
+  selfHealing?: boolean;
+  reportDir?: string;
+  variableOverrides?: Record<string, unknown>;
+  fromStepId?: string;
+  stepIds?: string[];
+  signal?: AbortSignal;
+  debugger?: DebugController;
 }
 
 function nowIso(): string {
@@ -63,6 +90,7 @@ export async function runTestCase(
   ctx: ExecutionContext,
   registry: KeywordRegistry,
   attempts: number,
+  stepFilter?: StepFilterOptions,
 ): Promise<CaseRunResult> {
   const caseStart = Date.now();
   ctx.emit({
@@ -72,19 +100,34 @@ export async function runTestCase(
     caseName: testCase.name,
   });
 
+  let startIndex = 0;
+  if (stepFilter?.fromStepId) {
+    const foundIdx = testCase.steps.findIndex((s) => s.id === stepFilter.fromStepId);
+    if (foundIdx < 0) {
+      throw new Error(`Step "${stepFilter.fromStepId}" not found in Test Case "${testCase.name}"`);
+    }
+    startIndex = foundIdx;
+  }
+  const selectedStepIds =
+    stepFilter?.stepIds && stepFilter.stepIds.length > 0 ? new Set(stepFilter.stepIds) : null;
+
   const stepResults: StepRunResult[] = [];
   let caseStatus: RunStatus = 'passed';
   let tracePath: string | undefined;
   let videoPath: string | undefined;
 
   try {
-    for (const step of testCase.steps) {
+    for (let idx = 0; idx < testCase.steps.length; idx++) {
+      const step = testCase.steps[idx]!;
       if (ctx.signal?.aborted) {
         caseStatus = 'aborted';
         break;
       }
 
-      if (!step.enabled) {
+      const excludedByFilter =
+        idx < startIndex || (selectedStepIds !== null && !selectedStepIds.has(step.id));
+
+      if (!step.enabled || excludedByFilter) {
         stepResults.push({
           stepId: step.id,
           keyword: step.keyword,
@@ -93,6 +136,14 @@ export async function runTestCase(
           durationMs: 0,
         });
         continue;
+      }
+
+      if (ctx.debugger) {
+        await ctx.debugger.beforeStep(testCase.id, step.id, idx, step.keyword, ctx);
+        if (ctx.signal?.aborted) {
+          caseStatus = 'aborted';
+          break;
+        }
       }
 
       const stepStart = Date.now();
@@ -223,6 +274,109 @@ export async function runTestCase(
   };
 }
 
+function findCase(project: LoadedProject, caseRef: string): TestCase {
+  const normalized = caseRef.replace(/\\/g, '/');
+  const tc = project.testCases.get(normalized);
+  if (!tc) {
+    throw new Error(`Test Case "${caseRef}" not found in project "${project.config.name}"`);
+  }
+  return tc;
+}
+
+export async function runSingleTestCase(options: RunSingleCaseOptions): Promise<SuiteRunResult> {
+  const { project, registry } = options;
+  const eventBus = options.eventBus ?? new EventBus();
+  const testCase = findCase(project, options.caseRef);
+
+  const browser = options.browser ?? project.config.defaultBrowser;
+  const profileName = options.profileName ?? project.config.defaultProfile;
+  const profile = project.profiles.get(profileName);
+  if (!profile) {
+    throw new Error(`Profile "${profileName}" not found`);
+  }
+
+  const reportDir =
+    options.reportDir ??
+    join(project.rootDir, 'Reports', new Date().toISOString().replace(/[:.]/g, '-'));
+  await mkdir(reportDir, { recursive: true });
+
+  const startedAt = nowIso();
+  const suiteStart = Date.now();
+  const syntheticSuiteId = `case-run:${testCase.id}`;
+  const syntheticSuiteName = `Case: ${testCase.name}`;
+
+  eventBus.emit({
+    type: 'suite:start',
+    timestamp: startedAt,
+    suiteId: syntheticSuiteId,
+    suiteName: syntheticSuiteName,
+  });
+
+  const ctx: ExecutionContext = {
+    projectDir: project.rootDir,
+    reportDir,
+    browserType: browser,
+    browserExecutablePath: options.browserExecutablePath,
+    headless: options.headless ?? true,
+    recordTrace: options.recordTrace ?? false,
+    recordVideo: options.recordVideo ?? false,
+    selfHealing: options.selfHealing ?? true,
+    defaultTimeoutMs: project.config.timeoutMs,
+    profile,
+    variables: {
+      ...profile.variables,
+      ...(options.variableOverrides ?? {}),
+    },
+    objects: project.objects,
+    apiRequests: project.apiRequests,
+    checkpoints: project.checkpoints,
+    healedSelectors: [],
+    services: new Map(),
+    emit: (event) => eventBus.emit(event),
+    log: (level: LogLevel, message: string) => {
+      eventBus.emit({
+        type: 'log',
+        timestamp: nowIso(),
+        level,
+        message,
+      });
+    },
+    cleanupHooks: [],
+    signal: options.signal,
+    debugger: options.debugger,
+  };
+
+  const caseResult = await runTestCase(testCase, ctx, registry, 1, {
+    fromStepId: options.fromStepId,
+    stepIds: options.stepIds,
+  });
+
+  const finishedAt = nowIso();
+  const durationMs = Date.now() - suiteStart;
+
+  eventBus.emit({
+    type: 'suite:end',
+    timestamp: finishedAt,
+    suiteId: syntheticSuiteId,
+    status: caseResult.status,
+    durationMs,
+  });
+
+  return {
+    suiteId: syntheticSuiteId,
+    suiteName: syntheticSuiteName,
+    projectName: project.config.name,
+    browser,
+    profile: profileName,
+    status: caseResult.status,
+    startedAt,
+    finishedAt,
+    durationMs,
+    cases: [caseResult],
+    healedSelectors: caseResult.healedSelectors,
+  };
+}
+
 function findSuite(project: LoadedProject, suiteRef: string): TestSuite {
   const normalized = suiteRef.replace(/\\/g, '/');
   const suite = project.testSuites.get(normalized);
@@ -262,7 +416,7 @@ export async function runTestSuite(options: RunSuiteOptions): Promise<SuiteRunRe
 
   const caseResults: CaseRunResult[] = [];
   let suiteStatus: RunStatus = 'passed';
-  const workers = Math.max(1, options.workers ?? suite.workers ?? 1);
+  const workers = options.debugger ? 1 : Math.max(1, options.workers ?? suite.workers ?? 1);
 
   interface ScheduledInvocation {
     testCase: TestCase;
@@ -348,6 +502,7 @@ export async function runTestSuite(options: RunSuiteOptions): Promise<SuiteRunRe
         },
         cleanupHooks: [],
         signal: options.signal,
+        debugger: options.debugger,
       };
 
       finalCaseResult = await runTestCase(inv.testCase, ctx, registry, attempt);

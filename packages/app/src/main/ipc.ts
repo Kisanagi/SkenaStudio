@@ -1,4 +1,4 @@
-import { loadProject } from '@skena/core';
+import { loadProject, validateProjectStatic } from '@skena/core';
 import { executeApiRequest } from '@skena/plugin-api';
 import { apiKeywordMetadata } from '@skena/plugin-api/metadata';
 import { DesktopSidecarClient, type DesktopUiNode } from '@skena/plugin-desktop';
@@ -20,6 +20,7 @@ import {
   BrowserInstallStatusSchema,
   CreateItemRequestSchema,
   CreateProjectRequestSchema,
+  DebugCommandSchema,
   DesktopInspectRequestSchema,
   DesktopInspectResponseSchema,
   GenerateTestCaseRequestSchema,
@@ -46,6 +47,8 @@ import {
   StartRunRequestSchema,
   UpdateCheckResultSchema,
   UpdateSettingsRequestSchema,
+  ValidateProjectRequestSchema,
+  ValidationIssueSchema,
   WriteFileRequestSchema,
   type KeywordMeta,
 } from '../shared/ipc.js';
@@ -240,6 +243,14 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     }
   });
 
+  ipcMain.handle(IpcChannels.PROJECT_VALIDATE, async (_ev, raw: unknown) => {
+    const req = ValidateProjectRequestSchema.parse(raw);
+    const project = await loadProject(req.projectDir);
+    const knownKeywords = getKeywordMetadata().map((k) => k.name);
+    const issues = validateProjectStatic(project, knownKeywords, req.profileName);
+    return issues.map((i) => ValidationIssueSchema.parse(i));
+  });
+
   ipcMain.handle(IpcChannels.KEYWORDS_LIST, () => getKeywordMetadata());
 
   ipcMain.handle(IpcChannels.RUNNER_START, async (_ev, raw: unknown) => {
@@ -279,6 +290,19 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   ipcMain.handle(IpcChannels.RUNNER_STOP, () => {
     const stopped = runner.stop();
     return SimpleResultSchema.parse({ ok: true, data: stopped ? 'stopped' : 'idle' });
+  });
+
+  ipcMain.handle(IpcChannels.RUNNER_DEBUG_COMMAND, (_ev, raw: unknown) => {
+    try {
+      const cmd = DebugCommandSchema.parse(raw);
+      runner.sendDebugCommand(cmd);
+      return SimpleResultSchema.parse({ ok: true });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   ipcMain.handle(IpcChannels.RECORDER_START, (_ev, raw: unknown) => {

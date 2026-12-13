@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
@@ -147,6 +148,75 @@ describe('@skena/cli E2E', () => {
       expect(code).toBe(1);
       const screenshots = await readdir(join(reportDir, 'screenshots'));
       expect(screenshots.some((f) => f.endsWith('.png'))).toBe(true);
+    } finally {
+      await rm(reportDir, { recursive: true, force: true });
+    }
+  }, 60000);
+
+  it('runs a single Test Case directly and supports interactive --debug over stdin/stdout NDJSON', async () => {
+    const reportDir = await mkdtemp(join(tmpdir(), 'skena-debug-e2e-'));
+    try {
+      const cliBin = join(repoRoot, 'packages', 'cli', 'dist', 'bin.js');
+      const child = spawn(
+        process.execPath,
+        [
+          cliBin,
+          'run',
+          'Test Cases/login.tc.json',
+          '--case',
+          '--project',
+          demoProjectDir,
+          '--report-dir',
+          reportDir,
+          '--var',
+          `baseUrl=${baseUrl}`,
+          '--debug',
+          '--breakpoints',
+          'step-2',
+          '--ndjson',
+        ],
+        { stdio: ['pipe', 'pipe', 'pipe'] },
+      );
+
+      const pausedSteps: string[] = [];
+      let pausedBaseUrl: unknown;
+      let stdoutBuf = '';
+
+      const exitCode = await new Promise<number | null>((resolveExit, rejectExit) => {
+        child.stdout.on('data', (chunk: Buffer) => {
+          stdoutBuf += chunk.toString('utf-8');
+          const lines = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = lines.pop() ?? '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const ev = JSON.parse(trimmed) as {
+                type: string;
+                stepId?: string;
+                variables?: Record<string, unknown>;
+              };
+              if (ev.type === 'debug:paused' && ev.stepId) {
+                pausedSteps.push(ev.stepId);
+                if (ev.stepId === 'step-2') {
+                  pausedBaseUrl = ev.variables?.baseUrl;
+                  child.stdin.write(`${JSON.stringify({ type: 'stepOver' })}\n`);
+                } else {
+                  child.stdin.write(`${JSON.stringify({ type: 'resume' })}\n`);
+                }
+              }
+            } catch {
+              // ignore non-JSON lines
+            }
+          }
+        });
+        child.on('error', rejectExit);
+        child.on('close', resolveExit);
+      });
+
+      expect(exitCode).toBe(0);
+      expect(pausedSteps).toEqual(['step-2', 'step-3']);
+      expect(pausedBaseUrl).toBe(baseUrl);
     } finally {
       await rm(reportDir, { recursive: true, force: true });
     }

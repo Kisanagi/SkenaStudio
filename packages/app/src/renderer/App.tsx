@@ -82,6 +82,25 @@ export function App() {
         case 'run:start':
           if (!state.isRunning) void state.startRun();
           break;
+        case 'run:startCase':
+          if (!state.isRunning && state.activeTabPath?.endsWith('.tc.json')) {
+            void state.startCaseRun(state.activeTabPath);
+          }
+          break;
+        case 'run:debugCase':
+          if (!state.isRunning && state.activeTabPath?.endsWith('.tc.json')) {
+            void state.startCaseRun(state.activeTabPath, { debug: true });
+          }
+          break;
+        case 'run:debugPause':
+          void state.debugPause();
+          break;
+        case 'run:debugResume':
+          void state.debugResume();
+          break;
+        case 'run:debugStepOver':
+          void state.debugStepOver();
+          break;
         case 'run:stop':
           if (state.isRunning) void state.stopRun();
           break;

@@ -8,35 +8,35 @@ Dokumen ini menjadi tracker untuk verifikasi rilis lanjutan dan fitur baru menuj
 
 ## Ringkasan
 
-| Fase | Fokus                                       | Prioritas       | Task   | Selesai  | Status |
-| ---- | ------------------------------------------- | --------------- | ------ | -------- | ------ |
-| 10   | Verifikasi Sisa & Publikasi Awal            | P0 (Segera)     | 6      | 0/6      | Belum  |
-| 11   | Eksekusi Fleksibel & Step Debugger          | P1 (Tinggi)     | 5      | 0/5      | Belum  |
-| 12   | Kontrol Alur, Custom Keywords & Script Asli | P1 (Tinggi)     | 5      | 0/5      | Belum  |
-| 13   | Data-Driven UI, Database, Visual & Network  | P1 (Tinggi)     | 5      | 0/5      | Belum  |
-| 14   | Polish UX & Produktivitas IDE               | P2 (Menengah)   | 5      | 0/5      | Belum  |
-| 15   | Kematangan Mobile & Desktop Lintas OS       | P2 (Menengah)   | 4      | 0/4      | Belum  |
-| 16   | Integrasi Tim, Cloud & Ekosistem            | P3 (Enterprise) | 5      | 0/5      | Belum  |
-|      | **Total**                                   |                 | **35** | **0/35** | **0%** |
+| Fase | Fokus                                       | Prioritas       | Task   | Selesai  | Status   |
+| ---- | ------------------------------------------- | --------------- | ------ | -------- | -------- |
+| 10   | Verifikasi Sisa & Publikasi Awal            | P0 (Segera)     | 6      | 2/6      | Berjalan |
+| 11   | Eksekusi Fleksibel & Step Debugger          | P1 (Tinggi)     | 5      | 5/5      | Selesai  |
+| 12   | Kontrol Alur, Custom Keywords & Script Asli | P1 (Tinggi)     | 5      | 0/5      | Belum    |
+| 13   | Data-Driven UI, Database, Visual & Network  | P1 (Tinggi)     | 5      | 0/5      | Belum    |
+| 14   | Polish UX & Produktivitas IDE               | P2 (Menengah)   | 5      | 0/5      | Belum    |
+| 15   | Kematangan Mobile & Desktop Lintas OS       | P2 (Menengah)   | 4      | 0/4      | Belum    |
+| 16   | Integrasi Tim, Cloud & Ekosistem            | P3 (Enterprise) | 5      | 0/5      | Belum    |
+|      | **Total**                                   |                 | **35** | **7/35** | **20%**  |
 
 ---
 
 ## Fase 10 — Verifikasi Sisa & Publikasi Awal _(P0)_
 
-- [ ] 10.1 Push repositori **Skena** ke GitHub
-- [ ] 10.2 Publikasikan rilis perdana `v0.1.0` di GitHub Releases (`Skena Setup 0.1.0.exe` & `Skena 0.1.0.exe`)
-- [ ] 10.3 Uji instalasi bersih di **macOS** (`.dmg`) dan **Linux** (`.AppImage`/`.deb`) via `.github/workflows/release.yml`
-- [ ] 10.4 Uji nyata `@skena/plugin-mobile` pada **Android Emulator** & perangkat fisik dengan Appium 2.x
-- [ ] 10.5 Publikasikan paket `@skena/cli` ke npm registry
-- [ ] 10.6 Setup **Code Signing** produksi (sertifikat Windows OV/EV & Apple Notarization) agar bebas peringatan SmartScreen/Gatekeeper
+- [x] 10.1 Push repositori **Skena** ke GitHub (`Kisanagi/SkenaStudio`, CI hijau)
+- [x] 10.2 Publikasikan rilis perdana `v0.1.0` di GitHub Releases (`Skena Setup 0.1.0.exe` & `Skena 0.1.0.exe`)
+- [/] 10.3 Uji instalasi bersih di **macOS** (`.dmg`) dan **Linux** (`.AppImage`/`.deb`) via `.github/workflows/release.yml`
+- [/] 10.4 Uji nyata `@skena/plugin-mobile` pada **Android Emulator** & perangkat fisik dengan Appium 2.x
+- [/] 10.5 Publikasikan paket `@skena/cli` ke npm registry _(scope `@skena` tersedia & 8/8 paket lulus `pnpm pack --dry-run`; menunggu `npm login`)_
+- [/] 10.6 Setup **Code Signing** produksi (sertifikat Windows OV/EV & Apple Notarization) agar bebas peringatan SmartScreen/Gatekeeper
 
 ## Fase 11 — Eksekusi Fleksibel & Step Debugger _(P1)_
 
-- [ ] 11.1 **Run Single Test Case** langsung dari editor atau Explorer tanpa wajib membuat Test Suite dulu
-- [ ] 11.2 **Run from Step X** & **Run Selected Steps**
-- [ ] 11.3 **Breakpoint & Step-by-Step Debugger** (`Pause`, `Resume`, `Step Over`) di runner & UI
-- [ ] 11.4 **Variable Watch Panel** — inspeksi nilai variabel lokal dan `GlobalVariable` saat eksekusi dijeda
-- [ ] 11.5 **Static Validator / Pre-flight Check** di IDE (deteksi `objectId` hilang atau argumen wajib kosong sebelum run)
+- [x] 11.1 **Run Single Test Case** langsung dari editor atau Explorer tanpa wajib membuat Test Suite dulu
+- [x] 11.2 **Run from Step X** & **Run Selected Steps**
+- [x] 11.3 **Breakpoint & Step-by-Step Debugger** (`Pause`, `Resume`, `Step Over`) di runner & UI
+- [x] 11.4 **Variable Watch Panel** — inspeksi nilai variabel lokal dan `GlobalVariable` saat eksekusi dijeda
+- [x] 11.5 **Static Validator / Pre-flight Check** di IDE (deteksi `objectId` hilang atau argumen wajib kosong sebelum run)
 
 ## Fase 12 — Kontrol Alur, Custom Keywords & Script Mode Asli _(P1)_
 

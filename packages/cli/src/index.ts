@@ -1,6 +1,16 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { EventBus, KeywordRegistry, loadProject, runTestSuite } from '@skena/core';
+import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
+import {
+  DebugController,
+  EventBus,
+  KeywordRegistry,
+  loadProject,
+  parseDebugCommand,
+  runSingleTestCase,
+  runTestSuite,
+  validateProjectStatic,
+} from '@skena/core';
 import { registerApiPlugin } from '@skena/plugin-api';
 import { registerDesktopPlugin } from '@skena/plugin-desktop';
 import { registerMobilePlugin } from '@skena/plugin-mobile';
@@ -31,6 +41,23 @@ function parseVars(rawVars: string[]): Record<string, string> {
     result[key] = val;
   }
   return result;
+}
+
+function buildFullRegistry(): KeywordRegistry {
+  const registry = new KeywordRegistry();
+  registerWebPlugin(registry);
+  registerApiPlugin(registry);
+  registerMobilePlugin(registry);
+  registerDesktopPlugin(registry);
+  return registry;
+}
+
+function parseCsvList(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<number> {
@@ -75,21 +102,48 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     .command('validate')
     .description('Validate project configuration, objects, test cases, and suites')
     .argument('[dir]', 'Project directory', '.')
-    .action(async (dir: string) => {
+    .option('--profile <name>', 'Profile name for variable checks')
+    .action(async (dir: string, opts: { profile?: string }) => {
       const projectDir = resolve(dir);
       const project = await loadProject(projectDir);
+      const registry = buildFullRegistry();
+      const knownKeywords = registry.list().map((k) => k.name);
+      const issues = validateProjectStatic(project, knownKeywords, opts.profile);
+      const errors = issues.filter((i) => i.severity === 'error');
+      const warnings = issues.filter((i) => i.severity === 'warning');
+
+      for (const issue of issues) {
+        const prefix = issue.severity === 'error' ? 'ERROR' : 'WARN';
+        const loc = issue.stepId ? `${issue.file}#${issue.stepId}` : issue.file;
+        const line = `[${prefix}] ${loc}: ${issue.message}`;
+        if (issue.severity === 'error') io.stderr(line);
+        else io.stdout(line);
+      }
+
       const uniqueCases = new Set(project.testCases.values()).size;
       const uniqueSuites = new Set(project.testSuites.values()).size;
       io.stdout(
-        `Valid project "${project.config.name}": ${project.profiles.size} profile(s), ${project.objects.size} object(s), ${uniqueCases} test case(s), ${uniqueSuites} suite(s).`,
+        `Validated project "${project.config.name}": ${project.profiles.size} profile(s), ${project.objects.size} object(s), ${uniqueCases} test case(s), ${uniqueSuites} suite(s) — ${errors.length} error(s), ${warnings.length} warning(s).`,
       );
+      if (errors.length > 0) {
+        exitCode = 1;
+      }
     });
 
   program
     .command('run')
-    .description('Run a test suite')
-    .argument('<suite>', 'Test suite path (relative to project) or suite ID')
+    .description('Run a test suite or a single test case')
+    .argument('<target>', 'Test suite or test case path (relative to project) or ID')
     .option('-p, --project <dir>', 'Project directory', '.')
+    .option('--case', 'Run target as a single Test Case instead of a Test Suite', false)
+    .option('--from-step <stepId>', 'Start execution from a specific step ID (single test case)')
+    .option(
+      '--steps <stepIds>',
+      'Comma-separated list of specific step IDs to execute (single test case)',
+    )
+    .option('--debug', 'Enable interactive NDJSON debugger over stdin/stdout', false)
+    .option('--breakpoints <stepIds>', 'Comma-separated list of breakpoint step IDs')
+    .option('--start-paused', 'Pause before the first executable step when debugging', false)
     .option('-b, --browser <browser>', 'Browser: chromium | firefox | webkit')
     .option('--profile <name>', 'Execution profile name')
     .option('--headed', 'Run browser in headed (visible) mode', false)
@@ -111,9 +165,15 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     )
     .action(
       async (
-        suiteRef: string,
+        targetRef: string,
         opts: {
           project: string;
+          case: boolean;
+          fromStep?: string;
+          steps?: string;
+          debug: boolean;
+          breakpoints?: string;
+          startPaused: boolean;
           browser?: string;
           profile?: string;
           headed: boolean;
@@ -136,54 +196,112 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
           ? resolve(opts.reportDir)
           : join(project.rootDir, 'Reports', new Date().toISOString().replace(/[:.]/g, '-'));
 
-        const registry = new KeywordRegistry();
-        registerWebPlugin(registry);
-        registerApiPlugin(registry);
-        registerMobilePlugin(registry);
-        registerDesktopPlugin(registry);
-
+        const registry = buildFullRegistry();
         const eventBus = new EventBus();
         if (opts.ndjson) {
           eventBus.pipeNdjson((line) => io.stdout(line));
         } else {
           eventBus.subscribe((ev) => {
             if (ev.type === 'suite:start') {
-              io.stdout(`▶ Suite: ${ev.suiteName}`);
+              io.stdout(`▶ ${ev.suiteName}`);
             } else if (ev.type === 'case:start') {
               io.stdout(`  • Case: ${ev.caseName}`);
             } else if (ev.type === 'step:pass') {
               io.stdout(`    ✓ ${ev.stepId} (${ev.durationMs}ms)`);
             } else if (ev.type === 'step:fail') {
               io.stderr(`    ✗ ${ev.stepId}: ${ev.error}`);
+            } else if (ev.type === 'debug:paused') {
+              io.stdout(`    ⏸ Paused at ${ev.stepId} (${ev.keyword}) [${ev.reason}]`);
             }
           });
         }
 
-        const result = await runTestSuite({
-          project,
-          suiteRef,
-          registry,
-          eventBus,
-          browser,
-          browserExecutablePath: opts.executablePath,
-          profileName: opts.profile,
-          headless: !opts.headed,
-          recordTrace: opts.trace,
-          recordVideo: opts.video,
-          selfHealing: opts.selfHealing,
-          reportDir,
-          workers,
-          variableOverrides,
-        });
+        const normalizedTarget = targetRef.replace(/\\/g, '/');
+        const isSingleCase =
+          opts.case ||
+          normalizedTarget.endsWith('.tc.json') ||
+          (!project.testSuites.has(normalizedTarget) && project.testCases.has(normalizedTarget));
 
-        const reports = await writeAllReports(result, reportDir);
-        if (!opts.ndjson) {
-          io.stdout(
-            `Result: ${result.status.toUpperCase()} (${result.durationMs}ms) — HTML report: ${reports.htmlPath}`,
-          );
+        let debugController: DebugController | undefined;
+        let rl: ReadlineInterface | undefined;
+        const abortController = new AbortController();
+
+        if (opts.debug) {
+          const initialBreakpoints = parseCsvList(opts.breakpoints);
+          debugController = new DebugController(initialBreakpoints, opts.startPaused);
+          rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+          rl.on('line', (line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            try {
+              const cmd = parseDebugCommand(trimmed);
+              debugController?.handleCommand(cmd);
+            } catch (err) {
+              eventBus.emit({
+                type: 'log',
+                timestamp: new Date().toISOString(),
+                level: 'warn',
+                message: `Invalid debug command: ${err instanceof Error ? err.message : String(err)}`,
+              });
+            }
+          });
+          rl.on('close', () => {
+            abortController.abort();
+            debugController?.abort();
+          });
         }
 
-        exitCode = result.status === 'passed' ? 0 : 1;
+        try {
+          const result = isSingleCase
+            ? await runSingleTestCase({
+                project,
+                caseRef: targetRef,
+                registry,
+                eventBus,
+                browser,
+                browserExecutablePath: opts.executablePath,
+                profileName: opts.profile,
+                headless: !opts.headed,
+                recordTrace: opts.trace,
+                recordVideo: opts.video,
+                selfHealing: opts.selfHealing,
+                reportDir,
+                variableOverrides,
+                fromStepId: opts.fromStep,
+                stepIds: parseCsvList(opts.steps),
+                signal: abortController.signal,
+                debugger: debugController,
+              })
+            : await runTestSuite({
+                project,
+                suiteRef: targetRef,
+                registry,
+                eventBus,
+                browser,
+                browserExecutablePath: opts.executablePath,
+                profileName: opts.profile,
+                headless: !opts.headed,
+                recordTrace: opts.trace,
+                recordVideo: opts.video,
+                selfHealing: opts.selfHealing,
+                reportDir,
+                workers,
+                variableOverrides,
+                signal: abortController.signal,
+                debugger: debugController,
+              });
+
+          const reports = await writeAllReports(result, reportDir);
+          if (!opts.ndjson) {
+            io.stdout(
+              `Result: ${result.status.toUpperCase()} (${result.durationMs}ms) — HTML report: ${reports.htmlPath}`,
+            );
+          }
+
+          exitCode = result.status === 'passed' ? 0 : 1;
+        } finally {
+          rl?.close();
+        }
       },
     );
 

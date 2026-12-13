@@ -34,5 +34,14 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.7"
+  },
+  "homepage": "https://github.com/Kisanagi/SkenaStudio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kisanagi/SkenaStudio.git",
+    "directory": "packages/plugin-mobile"
+  },
+  "bugs": {
+    "url": "https://github.com/Kisanagi/SkenaStudio/issues"
   }
 }

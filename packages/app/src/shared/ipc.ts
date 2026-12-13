@@ -74,9 +74,12 @@ export const ProjectSummarySchema = z.object({
   config: ProjectConfigSchema,
   tree: z.array(TreeNodeSchema),
   profiles: z.array(z.string()),
+  profileVariables: z.record(z.array(z.string())).default({}),
   testSuites: z.array(z.string()),
   testCases: z.array(z.string()),
   objectIds: z.array(z.string()),
+  apiRequestIds: z.array(z.string()).default([]),
+  checkpointIds: z.array(z.string()).default([]),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
 
@@ -117,11 +120,40 @@ export type KeywordMeta = z.infer<typeof KeywordMetaSchema>;
 export const StartRunRequestSchema = z.object({
   projectDir: z.string().min(1),
   suiteRef: z.string().min(1),
+  targetType: z.enum(['suite', 'case']).default('suite'),
   browser: BrowserTypeSchema,
   profile: z.string().min(1),
   headed: z.boolean().default(false),
+  fromStepId: z.string().optional(),
+  stepIds: z.array(z.string()).optional(),
+  debug: z.boolean().default(false),
+  breakpoints: z.array(z.string()).optional(),
+  startPaused: z.boolean().default(false),
 });
 export type StartRunRequest = z.infer<typeof StartRunRequestSchema>;
+
+export const DebugCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('pause') }),
+  z.object({ type: z.literal('resume') }),
+  z.object({ type: z.literal('stepOver') }),
+  z.object({ type: z.literal('setBreakpoints'), stepIds: z.array(z.string()) }),
+]);
+export type DebugCommand = z.infer<typeof DebugCommandSchema>;
+
+export const ValidationIssueSchema = z.object({
+  severity: z.enum(['error', 'warning']),
+  file: z.string(),
+  stepId: z.string().optional(),
+  field: z.string().optional(),
+  message: z.string(),
+});
+export type ValidationIssueDto = z.infer<typeof ValidationIssueSchema>;
+
+export const ValidateProjectRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  profileName: z.string().optional(),
+});
+export type ValidateProjectRequest = z.infer<typeof ValidateProjectRequestSchema>;
 
 export const RunnerExitPayloadSchema = z.object({
   code: z.number().nullable(),
@@ -389,6 +421,11 @@ export const MenuActionSchema = z.enum([
   'file:refresh',
   'file:settings',
   'run:start',
+  'run:startCase',
+  'run:debugCase',
+  'run:debugPause',
+  'run:debugResume',
+  'run:debugStepOver',
   'run:stop',
   'tools:recorder',
   'tools:spy',
@@ -415,9 +452,11 @@ export interface SkenaBridge {
   listReports: (projectDir: string) => Promise<ReportEntry[]>;
   readReportHtml: (req: ReadFileRequest) => Promise<SimpleResult>;
   openReportExternal: (req: ReadFileRequest) => Promise<SimpleResult>;
+  validateProject: (req: ValidateProjectRequest) => Promise<ValidationIssueDto[]>;
   listKeywords: () => Promise<KeywordMeta[]>;
   startRun: (req: StartRunRequest) => Promise<SimpleResult>;
   stopRun: () => Promise<SimpleResult>;
+  sendDebugCommand: (cmd: DebugCommand) => Promise<SimpleResult>;
   startRecorder: (req: StartRecorderRequest) => Promise<SimpleResult>;
   sendRecorderCommand: (cmd: RecorderCommand) => Promise<SimpleResult>;
   saveRecording: (req: SaveRecordingRequest) => Promise<SimpleResult>;
