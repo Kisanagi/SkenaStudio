@@ -1,0 +1,14 @@
+{
+  "id": "example-get",
+  "name": "Example Health Check",
+  "description": "Contoh Request Object REST",
+  "protocol": "rest",
+  "method": "GET",
+  "url": "${baseUrl}",
+  "headers": {
+    "Accept": "text/html"
+  },
+  "auth": {
+    "type": "none"
+  }
+}

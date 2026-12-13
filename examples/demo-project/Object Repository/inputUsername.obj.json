@@ -1,0 +1,10 @@
+{
+  "id": "inputUsername",
+  "name": "Username Input",
+  "selectors": [
+    { "type": "testid", "value": "username-input", "score": 0.98 },
+    { "type": "id", "value": "username", "score": 0.9 },
+    { "type": "css", "value": "input[name='username']", "score": 0.8 }
+  ],
+  "frame": null
+}

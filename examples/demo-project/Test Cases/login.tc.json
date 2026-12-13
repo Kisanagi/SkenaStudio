@@ -1,0 +1,45 @@
+{
+  "id": "tc-login",
+  "name": "Login Success",
+  "description": "Masuk ke halaman fixture lokal dengan akun demo",
+  "tags": ["smoke", "auth"],
+  "mode": "manual",
+  "steps": [
+    {
+      "id": "step-1",
+      "keyword": "openBrowser",
+      "args": { "url": "${baseUrl}" },
+      "description": "Buka halaman login fixture"
+    },
+    {
+      "id": "step-2",
+      "keyword": "setText",
+      "args": { "objectId": "inputUsername", "text": "${username}" },
+      "description": "Isi username"
+    },
+    {
+      "id": "step-3",
+      "keyword": "setText",
+      "args": { "objectId": "inputPassword", "text": "${password}" },
+      "description": "Isi password"
+    },
+    {
+      "id": "step-4",
+      "keyword": "click",
+      "args": { "objectId": "btnLogin" },
+      "description": "Klik tombol login"
+    },
+    {
+      "id": "step-5",
+      "keyword": "verifyText",
+      "args": { "objectId": "welcomeBanner", "expected": "Welcome, demo!" },
+      "description": "Verifikasi pesan selamat datang"
+    },
+    {
+      "id": "step-6",
+      "keyword": "closeBrowser",
+      "args": {},
+      "description": "Tutup browser"
+    }
+  ]
+}

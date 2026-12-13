@@ -1,0 +1,61 @@
+appId: dev.skena.ide
+productName: Skena
+copyright: Copyright © 2026 Skena Contributors
+
+directories:
+  output: ../../release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+
+asar: true
+
+extraResources:
+  - from: resources-stage/
+    to: .
+
+# Code signing uses standard environment variables (CSC_LINK, CSC_KEY_PASSWORD)
+# so no certificates or secrets are ever committed to the repository.
+win:
+  icon: build/icon.ico
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  verifyUpdateCodeSignature: false
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Skena
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+
+linux:
+  icon: build/icon.png
+  category: Development
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64

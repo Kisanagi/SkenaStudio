@@ -1,0 +1,10 @@
+{
+  "id": "btnLogin",
+  "name": "Login Button",
+  "selectors": [
+    { "type": "role", "value": "button[name='Sign in']", "score": 0.95 },
+    { "type": "testid", "value": "login-submit", "score": 0.95 },
+    { "type": "css", "value": "#login-btn", "score": 0.85 }
+  ],
+  "frame": null
+}

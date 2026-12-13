@@ -1,0 +1,34 @@
+# Multi-stage Docker image for Skena CLI Runner (Playwright preinstalled)
+FROM mcr.microsoft.com/playwright:v1.50.1-noble AS builder
+
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json turbo.json ./
+COPY packages/schema/package.json packages/schema/
+COPY packages/core/package.json packages/core/
+COPY packages/plugin-web/package.json packages/plugin-web/
+COPY packages/plugin-api/package.json packages/plugin-api/
+COPY packages/reporter/package.json packages/reporter/
+COPY packages/cli/package.json packages/cli/
+
+RUN pnpm install --filter @skena/cli... --frozen-lockfile
+
+COPY packages/schema packages/schema
+COPY packages/core packages/core
+COPY packages/plugin-web packages/plugin-web
+COPY packages/plugin-api packages/plugin-api
+COPY packages/reporter packages/reporter
+COPY packages/cli packages/cli
+
+RUN pnpm --filter @skena/cli... build
+
+FROM mcr.microsoft.com/playwright:v1.50.1-noble AS runner
+
+WORKDIR /app
+COPY --from=builder /app /app
+RUN ln -s /app/packages/cli/dist/bin.js /usr/local/bin/skena && chmod +x /app/packages/cli/dist/bin.js
+
+WORKDIR /workspace
+ENTRYPOINT ["skena"]
+CMD ["--help"]

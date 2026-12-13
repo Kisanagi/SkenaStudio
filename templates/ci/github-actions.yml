@@ -1,0 +1,53 @@
+name: Skena Test Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Suite path or ID'
+        default: 'Test Suites/smoke.suite.json'
+      browser:
+        description: 'Browser (chromium | firefox | webkit)'
+        default: 'chromium'
+      profile:
+        description: 'Execution profile'
+        default: 'default'
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Skena CLI & Chromium
+        run: |
+          npm install -g @skena/cli
+          npx playwright-core install --with-deps ${{ inputs.browser || 'chromium' }}
+
+      - name: Run Skena Test Suite
+        run: >
+          skena run "${{ inputs.suite || 'Test Suites/smoke.suite.json' }}"
+          --project .
+          --browser ${{ inputs.browser || 'chromium' }}
+          --profile ${{ inputs.profile || 'default' }}
+          --workers 2
+          --trace
+          --video
+          --report-dir Reports/ci
+
+      - name: Upload HTML Report, Traces & Videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skena-report
+          path: Reports/ci/
+          retention-days: 14

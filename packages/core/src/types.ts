@@ -1,0 +1,113 @@
+import type {
+  ApiRequest,
+  BrowserType,
+  Checkpoint,
+  Profile,
+  ProjectConfig,
+  SelectorCandidate,
+  TestCase,
+  TestObject,
+  TestSuite,
+} from '@skena/schema';
+import type { z } from 'zod';
+import type { EngineEvent, LogLevel, RunStatus } from './events.js';
+
+export type KeywordCategory =
+  'navigation' | 'action' | 'verification' | 'utility' | 'api' | 'custom';
+
+export interface KeywordResult {
+  status: 'passed' | 'failed';
+  message?: string;
+  data?: unknown;
+}
+
+export interface LoadedProject {
+  rootDir: string;
+  config: ProjectConfig;
+  profiles: Map<string, Profile>;
+  objects: Map<string, TestObject>;
+  apiRequests: Map<string, ApiRequest>;
+  checkpoints: Map<string, Checkpoint>;
+  testCases: Map<string, TestCase>;
+  testSuites: Map<string, TestSuite>;
+}
+
+export interface HealedSelectorRecord {
+  objectId: string;
+  originalSelector: SelectorCandidate;
+  healedSelector: SelectorCandidate;
+  timestamp: string;
+}
+
+export interface ExecutionContext {
+  projectDir: string;
+  reportDir: string;
+  browserType: BrowserType;
+  browserExecutablePath?: string;
+  headless: boolean;
+  recordTrace: boolean;
+  recordVideo: boolean;
+  selfHealing: boolean;
+  defaultTimeoutMs: number;
+  profile: Profile;
+  variables: Record<string, unknown>;
+  objects: Map<string, TestObject>;
+  apiRequests: Map<string, ApiRequest>;
+  checkpoints: Map<string, Checkpoint>;
+  healedSelectors: HealedSelectorRecord[];
+  services: Map<string, unknown>;
+  emit: (event: EngineEvent) => void;
+  log: (level: LogLevel, message: string) => void;
+  captureScreenshot?: (filePath: string) => Promise<boolean>;
+  finalizeCaseArtifacts?: (
+    caseId: string,
+    attempt: number,
+  ) => Promise<{ tracePath?: string; videoPath?: string }>;
+  cleanupHooks: Array<() => Promise<void>>;
+  signal?: AbortSignal;
+}
+
+export interface KeywordDefinition<TArgs = Record<string, unknown>> {
+  name: string;
+  category: KeywordCategory;
+  description: string;
+  argsSchema: z.ZodType<TArgs, z.ZodTypeDef, unknown>;
+  execute: (ctx: ExecutionContext, args: TArgs) => Promise<KeywordResult | void>;
+}
+
+export interface StepRunResult {
+  stepId: string;
+  keyword: string;
+  description?: string;
+  status: RunStatus;
+  durationMs: number;
+  message?: string;
+  error?: string;
+  screenshotPath?: string;
+}
+
+export interface CaseRunResult {
+  caseId: string;
+  caseName: string;
+  status: RunStatus;
+  durationMs: number;
+  attempts: number;
+  steps: StepRunResult[];
+  tracePath?: string;
+  videoPath?: string;
+  healedSelectors?: HealedSelectorRecord[];
+}
+
+export interface SuiteRunResult {
+  suiteId: string;
+  suiteName: string;
+  projectName: string;
+  browser: BrowserType;
+  profile: string;
+  status: RunStatus;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  cases: CaseRunResult[];
+  healedSelectors?: HealedSelectorRecord[];
+}

@@ -1,0 +1,44 @@
+pipeline {
+  agent {
+    docker {
+      image 'skena/cli:latest'
+      args '--ipc=host'
+    }
+  }
+
+  parameters {
+    string(name: 'SUITE', defaultValue: 'Test Suites/smoke.suite.json', description: 'Test Suite path or ID')
+    choice(name: 'BROWSER', choices: ['chromium', 'firefox', 'webkit'], description: 'Browser')
+    string(name: 'PROFILE', defaultValue: 'default', description: 'Profile name')
+  }
+
+  stages {
+    stage('Validate Project') {
+      steps {
+        sh 'skena validate .'
+      }
+    }
+
+    stage('Run Test Suite') {
+      steps {
+        sh """
+          skena run "${params.SUITE}" \
+            --project . \
+            --browser "${params.BROWSER}" \
+            --profile "${params.PROFILE}" \
+            --workers 2 \
+            --trace \
+            --video \
+            --report-dir Reports/ci
+        """
+      }
+    }
+  }
+
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: 'Reports/ci/junit.xml'
+      archiveArtifacts artifacts: 'Reports/ci/**', allowEmptyArchive: true
+    }
+  }
+}

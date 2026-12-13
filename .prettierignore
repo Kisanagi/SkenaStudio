@@ -1,0 +1,10 @@
+dist/
+out/
+build/
+release/
+resources-stage/
+node_modules/
+.turbo/
+pnpm-lock.yaml
+.agents/
+.github/modernize/

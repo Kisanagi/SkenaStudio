@@ -1,0 +1,46 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+out/
+build/
+!packages/app/build/
+!packages/app/build/**
+release/
+.turbo/
+coverage/
+*.log
+*.tgz
+*.exe
+*.blockmap
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+Reports/
+tmp-report/
+
+# Secrets, Credentials, Keystores & Certificates (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.secrets.json
+*credentials*.json
+skena-secrets.json
+skena-settings.json
+
+# Local Agent & IDE Extension Tooling
+.agents/
+.github/modernize/
+
+# Generated sidecar binary & packaged stage (rebuilt automatically)
+packages/plugin-desktop/sidecar/bin/
+packages/app/resources-stage/

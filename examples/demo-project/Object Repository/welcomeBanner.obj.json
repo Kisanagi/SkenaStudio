@@ -1,0 +1,9 @@
+{
+  "id": "welcomeBanner",
+  "name": "Welcome Banner",
+  "selectors": [
+    { "type": "testid", "value": "welcome-banner", "score": 0.98 },
+    { "type": "id", "value": "welcome", "score": 0.9 }
+  ],
+  "frame": null
+}

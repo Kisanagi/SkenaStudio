@@ -1,0 +1,9 @@
+{
+  "name": "default",
+  "description": "Profil lokal menggunakan fixture site",
+  "variables": {
+    "baseUrl": "http://127.0.0.1:4173",
+    "username": "demo",
+    "password": "secret"
+  }
+}

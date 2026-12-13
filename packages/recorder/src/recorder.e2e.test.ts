@@ -1,0 +1,192 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KeywordRegistry, loadProject, runTestSuite } from '@skena/core';
+import { registerWebPlugin } from '@skena/plugin-web';
+import { ProjectConfigSchema, TestSuiteSchema } from '@skena/schema';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildRecordedArtifacts, RecorderSession } from './session.js';
+
+let server: Server;
+let baseUrl: string;
+
+const SITE_1_LOGIN = `<!doctype html><html><body>
+  <form id="f">
+    <input id="u" data-testid="user" type="text" />
+    <input id="p" data-testid="pass" type="password" />
+    <button id="go" type="button" onclick="document.getElementById('out').textContent='Hello '+document.getElementById('u').value">Sign in</button>
+  </form>
+  <div id="out" data-testid="out"></div>
+</body></html>`;
+
+const SITE_2_IFRAME_INNER = `<!doctype html><html><body>
+  <button id="inside-btn" data-testid="inside-btn" onclick="this.textContent='Clicked Inside'">Press Me</button>
+</body></html>`;
+
+const SITE_2_FORM = `<!doctype html><html><body>
+  <select id="plan" data-testid="plan">
+    <option value="free">Free</option>
+    <option value="pro">Pro</option>
+  </select>
+  <input id="agree" data-testid="agree" type="checkbox" />
+  <iframe id="child-frame" src="/site2-inner"></iframe>
+</body></html>`;
+
+const SITE_3_MAIN = `<!doctype html><html><body>
+  <a id="open-tab" data-testid="open-tab" href="/site3-tab" target="_blank">Open Tab</a>
+</body></html>`;
+
+const SITE_3_TAB = `<!doctype html><html><body>
+  <button id="tab-btn" data-testid="tab-btn" onclick="document.getElementById('tab-status').textContent='Tab OK'">Confirm Tab</button>
+  <div id="tab-status" data-testid="tab-status"></div>
+</body></html>`;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    if (req.url === '/site1') res.end(SITE_1_LOGIN);
+    else if (req.url === '/site2') res.end(SITE_2_FORM);
+    else if (req.url === '/site2-inner') res.end(SITE_2_IFRAME_INNER);
+    else if (req.url === '/site3') res.end(SITE_3_MAIN);
+    else if (req.url === '/site3-tab') res.end(SITE_3_TAB);
+    else res.end('<h1>Not Found</h1>');
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') throw new Error('Failed to bind server');
+  baseUrl = `http://127.0.0.1:${addr.port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve, reject) =>
+    server.close((err) => (err ? reject(err) : resolve())),
+  );
+});
+
+async function replayRecordedSteps(
+  caseName: string,
+  steps: ReturnType<RecorderSession['getSteps']>,
+) {
+  const dir = await mkdtemp(join(tmpdir(), 'skena-replay-'));
+  try {
+    await Promise.all([
+      mkdir(join(dir, 'Object Repository'), { recursive: true }),
+      mkdir(join(dir, 'Test Cases'), { recursive: true }),
+      mkdir(join(dir, 'Test Suites'), { recursive: true }),
+      mkdir(join(dir, 'Profiles'), { recursive: true }),
+    ]);
+
+    const { testCase, objects } = buildRecordedArtifacts(caseName, steps);
+    await writeFile(
+      join(dir, 'project.json'),
+      JSON.stringify(ProjectConfigSchema.parse({ name: 'ReplayTest' }), null, 2),
+    );
+    await writeFile(
+      join(dir, 'Profiles', 'default.json'),
+      JSON.stringify({ name: 'default', variables: {} }, null, 2),
+    );
+
+    for (const obj of objects) {
+      await writeFile(
+        join(dir, 'Object Repository', `${obj.id}.obj.json`),
+        JSON.stringify(obj, null, 2),
+      );
+    }
+    await writeFile(join(dir, 'Test Cases', 'recorded.tc.json'), JSON.stringify(testCase, null, 2));
+    await writeFile(
+      join(dir, 'Test Suites', 'replay.suite.json'),
+      JSON.stringify(
+        TestSuiteSchema.parse({
+          id: 'suite-replay',
+          name: 'Replay Suite',
+          testCases: ['Test Cases/recorded.tc.json'],
+        }),
+        null,
+        2,
+      ),
+    );
+
+    const project = await loadProject(dir);
+    const registry = new KeywordRegistry();
+    registerWebPlugin(registry);
+
+    return await runTestSuite({
+      project,
+      suiteRef: 'Test Suites/replay.suite.json',
+      registry,
+      headless: true,
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe('@skena/recorder 3-site record & replay E2E', () => {
+  it('Site 1 (Login): records inputs + click and replays successfully', async () => {
+    const session = new RecorderSession();
+    const page = await session.start({ url: `${baseUrl}/site1`, headless: true });
+
+    await page.fill('#u', 'alice');
+    await page.fill('#p', 'pass123');
+    await page.click('#go');
+    await page.waitForTimeout(100);
+
+    const steps = session.getSteps();
+    await session.stop();
+
+    expect(steps.map((s) => s.keyword)).toEqual(['openBrowser', 'setText', 'setText', 'click']);
+    const result = await replayRecordedSteps('Site 1 Login', steps);
+    expect(result.status).toBe('passed');
+  }, 45000);
+
+  it('Site 2 (Form + Iframe): records select, checkbox, and iframe button click and replays', async () => {
+    const session = new RecorderSession();
+    const page = await session.start({ url: `${baseUrl}/site2`, headless: true });
+
+    await page.selectOption('#plan', 'pro');
+    await page.check('#agree');
+    await page.frameLocator('#child-frame').locator('#inside-btn').click();
+    await page.waitForTimeout(150);
+
+    const steps = session.getSteps();
+    await session.stop();
+
+    expect(steps.map((s) => s.keyword)).toEqual(['openBrowser', 'selectOption', 'check', 'click']);
+    expect(steps[3]?.objectCandidate?.frame).toBe('#child-frame');
+
+    const result = await replayRecordedSteps('Site 2 Form Iframe', steps);
+    expect(result.status).toBe('passed');
+  }, 45000);
+
+  it('Site 3 (Multi-tab + Spy): records new tab switch + click, spies element, and replays', async () => {
+    const session = new RecorderSession();
+    const page = await session.start({ url: `${baseUrl}/site3`, headless: true });
+
+    const [popup] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.click('#open-tab'),
+    ]);
+    await popup.waitForLoadState('domcontentloaded');
+    await popup.click('#tab-btn');
+    await popup.waitForTimeout(150);
+
+    // Switch to spy mode and inspect element
+    await session.setMode('spy');
+    await popup.click('#tab-status');
+    await popup.waitForTimeout(100);
+
+    const steps = session.getSteps();
+    const spied = session.getSpiedElements();
+    await session.stop();
+
+    expect(steps.map((s) => s.keyword)).toEqual(['openBrowser', 'click', 'switchTab', 'click']);
+    expect(spied.length).toBeGreaterThanOrEqual(1);
+    expect(spied[0]?.selectors[0]?.value).toBe('tab-status');
+
+    const result = await replayRecordedSteps('Site 3 Multi Tab', steps);
+    expect(result.cases[0]?.steps.filter((s) => s.status === 'failed')).toEqual([]);
+    expect(result.status).toBe('passed');
+  }, 45000);
+});
