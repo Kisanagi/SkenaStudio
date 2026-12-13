@@ -1,65 +1,258 @@
-# Skena
+<p align="center">
+  <img src="packages/app/build/icon.png" alt="Skena Logo" width="112" height="112" />
+</p>
 
-All-in-one desktop IDE & CLI test automation studio (Web, API, Mobile, and Windows Desktop) built in strict TypeScript.
+<h1 align="center">Skena</h1>
+
+<p align="center">
+  <strong>All-in-one Test Automation IDE &amp; CLI untuk Web, API, Mobile, dan Windows Desktop</strong><br />
+  Dibangun 100% dalam strict TypeScript di atas Electron, React, Monaco Editor, dan Playwright — ringan, local-first, dan ramah Git.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Electron-34-47848F?logo=electron&logoColor=white" alt="Electron" />
+  <img src="https://img.shields.io/badge/Playwright-Multi--Browser-2EAD33?logo=playwright&logoColor=white" alt="Playwright" />
+  <img src="https://img.shields.io/badge/Keywords-49%20Built--in-12B76A" alt="49 Keywords" />
+  <img src="https://img.shields.io/badge/Node-%3E%3D20-339933?logo=node.js&logoColor=white" alt="Node >=20" />
+  <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ide-manual-mode.png" alt="Skena IDE — Manual Mode (Dark Theme)" width="100%" />
+</p>
+
+---
+
+## Mengapa Skena?
+
+Banyak tim QA membutuhkan studio otomasi terpadu yang mudah dipakai oleh QA manual (lewat **Record & Spy** dan **Manual Mode**) sekaligus cukup fleksibel untuk engineer (lewat **Script Mode**, **CLI headless**, dan **CI/CD**).
+
+**Skena** dirancang dengan pendekatan modern:
+
+- **Satu studio, empat platform:** Web (Chromium, Firefox, WebKit), API (REST & SOAP/XML), Mobile (Appium 2.x W3C), dan Aplikasi Desktop Windows (native Microsoft UI Automation).
+- **Local-first & tanpa database:** Seluruh proyek — Test Case, Object Repository, API Request, Test Suite, Profile, dan Report — disimpan sebagai file JSON/CSV/Excel biasa di folder lokal sehingga mudah dibagikan dan di-review lewat **Git**.
+- **Engine terpisah dari UI:** Core engine & CLI berjalan sebagai proses terpisah, sehingga eksekusi di CI/CD (GitHub Actions, GitLab CI, Jenkins, Docker) 100% konsisten dengan hasil di IDE desktop.
+- **Privasi & AI fleksibel:** Dukung **Ollama lokal** (gratis, 100% offline) maupun **BYOK** (_Bring Your Own Key_: OpenAI, Gemini, Anthropic) dengan enkripsi OS Keychain (`safeStorage`).
+
+---
+
+## Tampilan Aplikasi (Screenshots)
+
+| Script Mode (Monaco Editor Offline)                         | API Request Editor (REST & SOAP)                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Script Mode Monaco](docs/screenshots/ide-script-mode.png) | ![API Request Editor](docs/screenshots/ide-api-editor.png) |
+
+| Test Suite Editor (Tema Terang / Light Mode)                   | Layar Awal & Buat/Buka Proyek                      |
+| -------------------------------------------------------------- | -------------------------------------------------- |
+| ![Test Suite Light Mode](docs/screenshots/ide-light-suite.png) | ![Welcome Modal](docs/screenshots/ide-welcome.png) |
+
+---
 
 ## Fitur Utama
 
-- **Web Testing (`@skena/plugin-web`):** 27 keyword Playwright (Chromium, Firefox, WebKit), auto-wait, screenshot gagal otomatis, Playwright Trace (`.zip`), Video (`.webm`), dan **Runtime Self-Healing** selector.
-- **Web Recorder & Spy (`@skena/recorder`):** Rekam klik/ketik/select/iframe/tab baru menjadi Test Object (multi-selector + skor) & Test Case, bisa diedit sebelum disimpan, plus mode **Spy**.
-- **API Testing (`@skena/plugin-api`):** REST & SOAP/XML, auth (`Bearer`, `Basic`, `API Key`), `verifyStatusCode`, `verifyJsonPath`, `verifySchema` (JSON Schema), `verifyXmlPath`, `verifyCheckpoint`, plus editor request & response viewer ala Postman.
-- **Data-Driven & Paralel (`@skena/core`):** Binding data **CSV** & **Excel (`.xlsx`)** per iterasi dan eksekusi paralel (`--workers N`).
-- **Mobile Testing (`@skena/plugin-mobile`):** Klien Appium 2.x W3C (9 keyword), Device/Emulator Manager (`adb`), dan Mobile XML Inspector/Spy.
-- **Windows Desktop Testing (`@skena/plugin-desktop`):** Sidecar native **.NET 4.8 + Microsoft UI Automation** (`SkenaDesktopAgent.exe`), 7 keyword, inspektor pohon UIA, dan perekam fokus live.
-- **AI Test Generator (Ollama Lokal & BYOK):** Generate Test Case dari deskripsi bahasa alami dengan Ollama lokal (gratis/offline) atau API key sendiri (OpenAI, Gemini, Anthropic) yang disimpan terenkripsi di OS Keychain (`safeStorage`).
-- **Git UI & CI/CD:** Status, stage, unstage, diff, commit di IDE; template GitHub Actions, GitLab CI, Jenkins, dan `Dockerfile.cli`.
+| Modul                                                   | Kapabilitas                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web Testing** (`@skena/plugin-web`)                   | 27 keyword Playwright (navigasi, klik, input, select, upload, iframe, tab, dialog, verifikasi, wait, JS eval), multi-browser (`chromium`, `firefox`, `webkit`), screenshot gagal otomatis, **Playwright Trace (`.zip`)**, **Video (`.webm`)**, dan **Runtime Self-Healing** selector.                                                                           |
+| **Web Recorder & Spy** (`@skena/recorder`)              | Rekam interaksi browser nyata (klik, ketik, dropdown, checkbox, iframe, tab baru) menjadi Test Object multi-selector berskor + langkah Test Case; bisa diedit sebelum disimpan. Mode **Spy** untuk sorot dan simpan selector elemen secara instan.                                                                                                              |
+| **API Testing** (`@skena/plugin-api`)                   | Pengujian REST & SOAP/XML, autentikasi (`Bearer`, `Basic`, `API Key`), 6 keyword assertion (`verifyStatusCode`, `verifyJsonPath`, `verifySchema` via Ajv, `verifyXmlPath`, `verifyCheckpoint`), serta editor Request & Response Viewer ala Postman di dalam IDE.                                                                                                |
+| **Data-Driven & Paralel** (`@skena/core`)               | Binding data **CSV** dan **Excel (`.xlsx`)** per iterasi test, dukungan profil variabel (`${baseUrl}`, `GlobalVariable`), **Checkpoint** snapshot diff, dan eksekusi paralel multi-worker (`--workers N`).                                                                                                                                                      |
+| **Mobile Testing** (`@skena/plugin-mobile`)             | Klien Appium 2.x W3C dengan 9 keyword (launch, tap, setText, swipe, wait, verify, screenshot), Device/Emulator Manager (`adb`), dan **Mobile XML Inspector / Spy**.                                                                                                                                                                                             |
+| **Windows Desktop** (`@skena/plugin-desktop`)           | Sidecar native **.NET Framework 4.8 + Microsoft UI Automation** (`SkenaDesktopAgent.exe`), 7 keyword (launch/attach, click, setText, getText, wait, verify), inspektor pohon UIA, dan perekam fokus live.                                                                                                                                                       |
+| **AI Test Generator**                                   | Bangkitkan Test Case dari deskripsi bahasa alami (Indonesia/Inggris) memakai **Ollama lokal** (auto-deteksi model + panduan 3B/7B/14B) atau API Key sendiri (OpenAI, Gemini, Anthropic, Custom OpenAI-compatible).                                                                                                                                              |
+| **IDE Desktop** (`@skena/app`)                          | Dual mode (**Manual Mode** tabel + **Script Mode** Monaco Editor offline dengan autocomplete keyword), Explorer + file watcher + hapus aman, Self-Healing Suggestions (Terima/Tolak), Git UI (status, stage, unstage, diff, commit), menu bar native lengkap, tema **Dark/Light**, bahasa **ID/EN**, dan instalasi browser Playwright langsung dari Pengaturan. |
+| **Pelaporan & CI/CD** (`@skena/reporter`, `@skena/cli`) | Laporan otomatis dalam format **HTML** (dilengkapi tautan screenshot, trace, video, dan tabel self-healing), **JSON**, dan **JUnit XML**. Siap pakai dengan template GitHub Actions, GitLab CI, Jenkins, dan `Dockerfile.cli`.                                                                                                                                  |
 
-## Struktur Monorepo
+---
 
-| Paket                     | Peran                                                                                                             |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `packages/schema`         | Skema Zod untuk project, Test Object, Test Case, Test Suite, Profile, API Request, Checkpoint                     |
-| `packages/core`           | Engine inti, keyword registry, loader proyek, data-driven CSV/Excel, checkpoint, runner paralel, event bus NDJSON |
-| `packages/plugin-web`     | 27 keyword Web Playwright + self-healing + trace/video                                                            |
-| `packages/plugin-api`     | 6 keyword API REST/SOAP + JSON Schema + Checkpoint                                                                |
-| `packages/plugin-mobile`  | 9 keyword Mobile Appium + ADB Device Manager + XML Spy                                                            |
-| `packages/plugin-desktop` | 7 keyword Windows UI Automation + sidecar `.NET 4.8`                                                              |
-| `packages/recorder`       | Web Recorder & Spy multi-frame/multi-tab + generator selector berskor                                             |
-| `packages/reporter`       | Reporter JSON, JUnit XML, dan HTML (screenshot, trace, video, self-healing)                                       |
-| `packages/cli`            | CLI `skena run`, `init`, `validate` untuk CI/CD                                                                   |
-| `packages/app`            | Aplikasi desktop Electron + React + Zustand + Monaco Editor                                                       |
+## Cara Memakai Skena
 
-## Mulai Cepat
+### 1. Untuk Pengguna Desktop (Tanpa Coding)
+
+1. Unduh installer atau versi portable dari halaman **GitHub Releases**:
+   - **Installer Windows:** `Skena Setup 0.1.0.exe`
+   - **Portable Windows (langsung jalan tanpa instal):** `Skena 0.1.0.exe`
+2. Buka aplikasi **Skena** → pilih **Buat Proyek Baru** atau buka proyek contoh di `examples/demo-project`.
+3. _(Sekali saja)_ Klik ikon **⚙️ Pengaturan** → klik **Unduh Chromium** agar browser otomatisasi terpasang.
+4. Klik **Rekam** (`Ctrl+Shift+R`), lakukan aksi di situs target, klik **Stop** → **Simpan ke Proyek**.
+5. Masukkan Test Case ke dalam **Test Suite** (`+ Suite` → centang Test Case → `Ctrl+S`), lalu klik **Jalankan** (`F5`).
+
+> Panduan visual langkah demi langkah tersedia di [docs/user-guide.md](docs/user-guide.md) dan [docs/tutorial.md](docs/tutorial.md).
+
+### 2. Menjalankan lewat CLI (Headless & CI/CD)
 
 ```powershell
-# 1. Instal dependensi
+# Buat struktur proyek Skena baru
+skena init ./my-tests --name "My Web App"
+
+# Validasi seluruh schema JSON (project, object, case, suite, profile)
+skena validate ./my-tests
+
+# Jalankan Test Suite lengkap dengan Trace, Video, Paralel, & Override Variabel
+skena run "Test Suites/smoke.suite.json" `
+  --project examples/demo-project `
+  --browser chromium `
+  --profile default `
+  --workers 2 `
+  --trace `
+  --video `
+  --var baseUrl=http://127.0.0.1:4173 `
+  --report-dir ./reports
+```
+
+Opsi utama `skena run`:
+
+| Flag                       | Fungsi                                                              |
+| -------------------------- | ------------------------------------------------------------------- |
+| `-p, --project <dir>`      | Folder root proyek Skena (default: `.`)                             |
+| `-b, --browser <name>`     | Browser target: `chromium`, `firefox`, atau `webkit`                |
+| `--profile <name>`         | Profil lingkungan eksekusi (mis. `default`, `staging`, `prod`)      |
+| `--headed`                 | Jalankan browser dengan tampilan jendela terlihat                   |
+| `-w, --workers <n>`        | Jumlah worker paralel                                               |
+| `--trace` / `--video`      | Simpan Playwright Trace (`.zip`) dan Video (`.webm`) per Test Case  |
+| `-o, --report-dir <dir>`   | Folder keluaran laporan (`report.html`, `report.json`, `junit.xml`) |
+| `--var <key=value>`        | Timpa variabel profil saat runtime (bisa diulang)                   |
+| `--executable-path <path>` | Pakai binary browser kustom lokal                                   |
+| `--no-self-healing`        | Nonaktifkan pemulihan selector otomatis                             |
+| `--ndjson`                 | Streaming event eksekusi mentah dalam format NDJSON ke `stdout`     |
+
+---
+
+## Struktur Proyek Tes Skena
+
+Setiap proyek otomatisasi Skena berbentuk folder biasa yang sepenuhnya berbasis teks (ramah Git & tanpa database eksternal):
+
+```text
+my-automation-project/
+├── project.json                  # Konfigurasi proyek (nama, browser & profil default)
+├── Test Cases/
+│   └── login.tc.json             # Daftar step Manual/Script Test Case
+├── Object Repository/
+│   └── btnLogin.obj.json         # Multi-selector berskor (role, testid, css, xpath)
+├── API Requests/
+│   └── example-get.api.json      # Definisi request REST/SOAP + Auth
+├── Test Suites/
+│   └── smoke.suite.json          # Daftar Test Case, retry, paralel, & data binding
+├── Profiles/
+│   └── default.json              # Variabel lingkungan (${baseUrl}, dll.)
+├── Test Data/
+│   └── users.csv                 # Data uji CSV atau Excel (.xlsx)
+├── Keywords/                     # Folder custom keyword proyek
+└── Reports/                      # Laporan HTML, JSON, JUnit, screenshot, trace, video
+```
+
+---
+
+## Konfigurasi AI (Ollama Lokal & BYOK)
+
+Buka **⚙️ Pengaturan → AI Test Generator** di dalam IDE:
+
+- **Ollama (Lokal — Gratis & Offline):** Skena otomatis mendeteksi model yang terpasang di `http://127.0.0.1:11434`.
+  | Kelas Model            | Contoh Model                      | Kebutuhan RAM/VRAM | Cocok Untuk                           |
+  | ---------------------- | --------------------------------- | ------------------ | ------------------------------------- |
+  | **Minimum (3B)**       | `qwen2.5-coder:3b`, `llama3.2:3b` | ~4–6 GB            | Tes singkat 3–5 langkah               |
+  | **Disarankan (7B–8B)** | `qwen2.5-coder:7b`, `llama3.1:8b` | ~8–12 GB           | Alur login, form, & verifikasi stabil |
+  | **Optimal (14B+)**     | `qwen2.5-coder:14b`               | ~16 GB+            | Skenario kompleks & multi-langkah     |
+- **Cloud Provider (BYOK):** Mendukung **OpenAI**, **Google Gemini**, **Anthropic Claude**, dan endpoint **Custom** yang kompatibel dengan OpenAI API. API Key disimpan terenkripsi menggunakan **OS Keychain** (`safeStorage` Electron) dan tidak pernah ditulis ke dalam folder proyek.
+
+---
+
+## Pengembangan dari Source (Developer Setup)
+
+### Prasyarat
+
+- **Node.js** `>= 20`
+- **pnpm** `>= 10` (`npm install -g pnpm`)
+- _(Khusus Windows Desktop UIA)_ **.NET Framework 4.8** (sudah terpasang bawaan di Windows 10/11 — dipakai untuk mengompilasi `SkenaDesktopAgent.exe`)
+
+### Instalasi & Menjalankan
+
+```powershell
+# 1. Instal seluruh dependensi monorepo
 pnpm install
 
-# 2. Build seluruh paket (dan sidecar Windows UIA di Windows)
+# 2. Kompilasi sidecar Windows UIA (opsional di non-Windows)
 pnpm --filter @skena/plugin-desktop build:sidecar
+
+# 3. Build seluruh 10 paket
 pnpm build
 
-# 3. Unduh browser Chromium Playwright (sekali saja)
+# 4. Unduh browser Chromium Playwright (sekali saja)
 pnpm --filter @skena/plugin-web exec playwright-core install chromium
 
-# 4. Jalankan IDE desktop dalam mode dev
+# 5. Jalankan IDE desktop dalam mode development
 pnpm --filter @skena/app dev
-
-# 5. Jalankan semua test (unit + E2E)
-pnpm test
 ```
 
-## Build Installer Desktop (`.exe` / `.dmg` / `.AppImage`)
+### Pengujian & Kualitas Kode
 
 ```powershell
-# Windows (menghasilkan NSIS Setup .exe & Portable .exe di folder release/)
-pnpm dist:win
+pnpm test          # Jalankan seluruh unit & E2E test (10 paket)
+pnpm typecheck     # Pemeriksaan strict TypeScript lintas workspace
+pnpm lint          # ESLint
+pnpm format:check  # Pemeriksaan format Prettier
 ```
 
-Untuk code signing di pipeline rilis, salin `.env.example` dan isi variabel `CSC_LINK` & `CSC_KEY_PASSWORD` (jangan pernah commit `.env` atau sertifikat ke Git).
+### Build Installer Desktop
 
-## Dokumentasi
+```powershell
+# Windows: menghasilkan Skena Setup 0.1.0.exe (NSIS) & Skena 0.1.0.exe (Portable) di folder release/
+pnpm dist:win
 
-- [Panduan Pengguna](docs/user-guide.md)
-- [Referensi 49 Keyword](docs/keyword-reference.md)
+# macOS (.dmg) / Linux (.AppImage & .deb)
+pnpm dist:mac
+pnpm dist:linux
+```
+
+> Untuk _code signing_ di CI/CD, salin `.env.example` dan atur environment variable `CSC_LINK` & `CSC_KEY_PASSWORD` di secrets CI (jangan pernah commit `.env` atau file sertifikat ke Git).
+
+---
+
+## Arsitektur Monorepo
+
+| Paket                                                | Peran                                                                                                                                          |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/schema`](packages/schema)                 | Skema Zod terpusat untuk Project, Test Object, Test Case, Test Suite, Profile, API Request, dan Checkpoint                                     |
+| [`packages/core`](packages/core)                     | Engine inti, Keyword Registry, Project Loader, Variable & Object Resolver, CSV/Excel Data Loader, Checkpoint, Runner paralel, Event Bus NDJSON |
+| [`packages/plugin-web`](packages/plugin-web)         | 27 keyword Playwright Web, runtime self-healing selector, screenshot gagal, trace `.zip`, dan video `.webm`                                    |
+| [`packages/plugin-api`](packages/plugin-api)         | 6 keyword API REST/SOAP, auth handler, validasi JSONPath, JSON Schema (Ajv), XMLPath, dan Checkpoint                                           |
+| [`packages/plugin-mobile`](packages/plugin-mobile)   | 9 keyword Mobile Appium 2.x W3C, ADB Device Manager, dan parser Mobile XML Spy                                                                 |
+| [`packages/plugin-desktop`](packages/plugin-desktop) | 7 keyword Windows Desktop Automation + sidecar native `.NET 4.8` UIA (`SkenaDesktopAgent.cs`)                                                  |
+| [`packages/recorder`](packages/recorder)             | Skrip injeksi Recorder & Spy multi-frame/multi-tab + generator selector multi-kandidat berskor                                                 |
+| [`packages/reporter`](packages/reporter)             | Generator laporan HTML (dengan logo & artefak), JSON, dan JUnit XML                                                                            |
+| [`packages/cli`](packages/cli)                       | CLI headless `skena run`, `init`, dan `validate` untuk terminal dan pipeline CI/CD                                                             |
+| [`packages/app`](packages/app)                       | Aplikasi desktop Electron + React 18 + Zustand + Monaco Editor offline + IPC tervalidasi Zod                                                   |
+
+---
+
+## CI/CD & Docker
+
+Template siap pakai tersedia di folder `templates/ci/` dan root:
+
+- **GitHub Actions:** [templates/ci/github-actions.yml](templates/ci/github-actions.yml)
+- **GitLab CI:** [templates/ci/.gitlab-ci.yml](templates/ci/.gitlab-ci.yml)
+- **Jenkins:** [templates/ci/Jenkinsfile](templates/ci/Jenkinsfile)
+- **Docker CLI Runner:** [Dockerfile.cli](Dockerfile.cli)
+
+---
+
+## Keamanan & Privasi
+
+- **Electron hardened:** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, Content Security Policy (CSP) ketat tanpa ketergantungan CDN eksternal, dan seluruh payload IPC divalidasi dengan **Zod**.
+- **Anti command-injection & path-traversal:** Perintah Git & proses anak dipanggil dengan `execFile`/`spawn` tanpa shell, dan seluruh operasi file proyek dijaga agar tidak keluar dari folder proyek.
+- **Privasi pengguna:** Telemetri & crash reporting eksternal bersifat **opt-in (mati secara default)**; API key AI terenkripsi di OS Keychain.
+
+---
+
+## Dokumentasi & Roadmap
+
+- [Panduan Pengguna Lengkap](docs/user-guide.md)
+- [Referensi 49 Keyword Bawaan](docs/keyword-reference.md)
 - [Tutorial Langkah demi Langkah](docs/tutorial.md)
-- [Roadmap Pengembangan](docs/ROADMAP.md)
+- [Roadmap Pengembangan (Fase 10–16)](docs/ROADMAP.md)
+
+---
+
+## Lisensi
+
+Dirilis di bawah lisensi [MIT](LICENSE).
