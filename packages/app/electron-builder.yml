@@ -51,6 +51,7 @@ mac:
 
 linux:
   icon: build/icon.png
+  maintainer: Skena Contributors <noreply@skena.dev>
   category: Development
   target:
     - target: AppImage

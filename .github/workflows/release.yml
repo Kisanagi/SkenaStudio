@@ -6,6 +6,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -45,7 +48,7 @@ jobs:
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
 
       - name: Upload Installer Artifacts
         uses: actions/upload-artifact@v4
@@ -57,3 +60,31 @@ jobs:
             release/*.AppImage
             release/*.deb
           if-no-files-found: warn
+
+  publish-release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Installer Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+          merge-multiple: true
+
+      - name: Attach Installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          FILES=(dist-artifacts/*.exe dist-artifacts/*.dmg dist-artifacts/*.AppImage dist-artifacts/*.deb)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No installer binaries found to upload."
+            exit 0
+          fi
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" --title "Skena $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" -R "$REPO" "${FILES[@]}" --clobber
