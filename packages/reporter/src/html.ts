@@ -31,7 +31,13 @@ export function formatHtmlReport(result: SuiteRunResult, outputDir?: string): st
                 ).replace(/\\/g, '/'),
               )}" target="_blank">Screenshot</a>`
             : '';
-          const details = [step.message, step.error, screenshotLink].filter(Boolean).join(' · ');
+          const details = [
+            step.message ? escapeHtml(step.message) : '',
+            step.error ? escapeHtml(step.error) : '',
+            screenshotLink,
+          ]
+            .filter(Boolean)
+            .join(' · ');
           return `<tr>
             <td>${escapeHtml(step.stepId)}</td>
             <td><code>${escapeHtml(step.keyword)}</code></td>
@@ -48,6 +54,7 @@ export function formatHtmlReport(result: SuiteRunResult, outputDir?: string): st
       const artifactLinks = [
         tc.tracePath ? `<a href="${relHref(tc.tracePath)}" target="_blank">Trace (.zip)</a>` : '',
         tc.videoPath ? `<a href="${relHref(tc.videoPath)}" target="_blank">Video (.webm)</a>` : '',
+        tc.harPath ? `<a href="${relHref(tc.harPath)}" target="_blank">HAR (.har)</a>` : '',
       ]
         .filter(Boolean)
         .join(' · ');
@@ -92,6 +99,44 @@ export function formatHtmlReport(result: SuiteRunResult, outputDir?: string): st
         </section>`
       : '';
 
+  const relTopHref = (p: string) =>
+    escapeHtml((outputDir ? relative(outputDir, p) : p).replace(/\\/g, '/'));
+  const visualSection =
+    result.visualDiffs && result.visualDiffs.length > 0
+      ? `<section class="case" style="border-left: 4px solid #6366f1;">
+          <h2>Visual Regression Diffs (${result.visualDiffs.length})</h2>
+          <table>
+            <thead>
+              <tr><th>Snapshot</th><th>Status</th><th>Mismatch</th><th>Threshold</th><th>Artifacts</th></tr>
+            </thead>
+            <tbody>
+              ${result.visualDiffs
+                .map((v) => {
+                  const pct = (v.mismatchRatio * 100).toFixed(3);
+                  const maxPct = (v.threshold * 100).toFixed(3);
+                  const links = [
+                    `<a href="${relTopHref(v.baselinePath)}" target="_blank">Baseline</a>`,
+                    `<a href="${relTopHref(v.actualPath)}" target="_blank">Actual</a>`,
+                    v.diffPath
+                      ? `<a href="${relTopHref(v.diffPath)}" target="_blank">Diff</a>`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return `<tr>
+                    <td><code>${escapeHtml(v.name)}</code>${v.isNewBaseline ? ' <small>(new baseline)</small>' : ''}</td>
+                    <td><span class="badge ${v.passed ? 'passed' : 'failed'}">${v.passed ? 'PASSED' : 'FAILED'}</span></td>
+                    <td>${pct}% (${v.mismatchPixels}/${v.totalPixels} px)</td>
+                    <td>&le; ${maxPct}%</td>
+                    <td>${links}</td>
+                  </tr>`;
+                })
+                .join('\n')}
+            </tbody>
+          </table>
+        </section>`
+      : '';
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -128,6 +173,7 @@ export function formatHtmlReport(result: SuiteRunResult, outputDir?: string): st
     </div>
   </header>
   ${healedSection}
+  ${visualSection}
   ${casesHtml}
 </body>
 </html>

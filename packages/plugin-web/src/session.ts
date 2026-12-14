@@ -13,9 +13,17 @@ import {
   type Page,
 } from 'playwright-core';
 import { z } from 'zod';
+import { resolveGridTarget } from './grid.js';
 
 const WEB_SESSION_KEY = 'web:session';
 const SELF_HEAL_PROBE_TIMEOUT_MS = 2500;
+
+export interface NetworkLogEntry {
+  method: string;
+  url: string;
+  status: number;
+  timestamp: string;
+}
 
 export interface WebSession {
   browser: Browser;
@@ -24,7 +32,9 @@ export interface WebSession {
   activeFrame: FrameLocator | null;
   pendingAlertAction: { action: 'accept' | 'dismiss'; promptText?: string } | null;
   tracingStarted: boolean;
-  savedArtifacts?: { tracePath?: string; videoPath?: string };
+  harPath?: string;
+  networkLog: NetworkLogEntry[];
+  savedArtifacts?: { tracePath?: string; videoPath?: string; harPath?: string };
 }
 
 export const CoerceBool = (defaultValue: boolean) =>
@@ -74,10 +84,23 @@ export async function openWebSession(ctx: ExecutionContext): Promise<WebSession>
   }
 
   const launcher = getLauncher(ctx.browserType);
-  const browser = await launcher.launch({
-    headless: ctx.headless,
-    executablePath: ctx.browserExecutablePath || undefined,
-  });
+  let browser: Browser;
+  if (ctx.grid) {
+    const target = resolveGridTarget(ctx.grid, ctx.browserType);
+    if (target.mode === 'cdp') {
+      if (ctx.browserType !== 'chromium') {
+        throw new Error('CDP grid connection only supports chromium browser.');
+      }
+      browser = await chromium.connectOverCDP(target.wsEndpoint);
+    } else {
+      browser = await launcher.connect(target.wsEndpoint);
+    }
+  } else {
+    browser = await launcher.launch({
+      headless: ctx.headless,
+      executablePath: ctx.browserExecutablePath || undefined,
+    });
+  }
 
   let videoDir: string | undefined;
   if (ctx.recordVideo) {
@@ -85,8 +108,23 @@ export async function openWebSession(ctx: ExecutionContext): Promise<WebSession>
     await mkdir(videoDir, { recursive: true });
   }
 
+  let harPath: string | undefined;
+  if (ctx.recordHar) {
+    const harDir = join(ctx.reportDir, 'har');
+    await mkdir(harDir, { recursive: true });
+    harPath = join(harDir, `network_${Date.now()}.har`);
+  }
+
+  const contextOptions: Parameters<Browser['newContext']>[0] = {};
+  if (videoDir) {
+    contextOptions.recordVideo = { dir: videoDir };
+  }
+  if (harPath) {
+    contextOptions.recordHar = { path: harPath, mode: 'minimal' };
+  }
+
   const context = await browser.newContext(
-    videoDir ? { recordVideo: { dir: videoDir } } : undefined,
+    Object.keys(contextOptions).length > 0 ? contextOptions : undefined,
   );
 
   let tracingStarted = false;
@@ -105,7 +143,19 @@ export async function openWebSession(ctx: ExecutionContext): Promise<WebSession>
     activeFrame: null,
     pendingAlertAction: null,
     tracingStarted,
+    harPath,
+    networkLog: [],
   };
+
+  page.on('response', (res) => {
+    if (session.networkLog.length >= 500) return;
+    session.networkLog.push({
+      method: res.request().method(),
+      url: res.url(),
+      status: res.status(),
+      timestamp: new Date().toISOString(),
+    });
+  });
 
   page.on('dialog', async (dialog) => {
     const pending = session.pendingAlertAction;
@@ -152,9 +202,10 @@ async function flushSessionArtifacts(
   ctx: ExecutionContext,
   session: WebSession,
   label: string,
-): Promise<{ tracePath?: string; videoPath?: string }> {
+): Promise<{ tracePath?: string; videoPath?: string; harPath?: string }> {
   let tracePath: string | undefined;
   let videoPath: string | undefined;
+  const harPath = session.harPath;
 
   if (session.tracingStarted) {
     session.tracingStarted = false;
@@ -174,7 +225,11 @@ async function flushSessionArtifacts(
     videoPath = await video.path().catch(() => undefined);
   }
 
-  return { tracePath, videoPath };
+  if (harPath) {
+    await session.context.close().catch(() => undefined);
+  }
+
+  return { tracePath, videoPath, harPath };
 }
 
 export async function closeWebSession(ctx: ExecutionContext): Promise<void> {
@@ -182,7 +237,10 @@ export async function closeWebSession(ctx: ExecutionContext): Promise<void> {
   if (!session) {
     return;
   }
-  if (!session.savedArtifacts && (session.tracingStarted || session.page.video())) {
+  if (
+    !session.savedArtifacts &&
+    (session.tracingStarted || session.page.video() || session.harPath)
+  ) {
     session.savedArtifacts = await flushSessionArtifacts(ctx, session, `session_${Date.now()}`);
     const saved = session.savedArtifacts;
     ctx.finalizeCaseArtifacts = async () => saved;

@@ -1,6 +1,7 @@
 import {
   compareCheckpoint,
   defineKeyword,
+  isSensitiveKey,
   loadTestData,
   type ExecutionContext,
   type KeywordDefinition,
@@ -72,7 +73,11 @@ export const apiKeywords: Array<KeywordDefinition<unknown>> = [
       const response = await executeApiRequest(request, ctx.variables);
       ctx.services.set(LAST_RESPONSE_KEY, response);
       if (args.saveAs) {
-        ctx.variables[args.saveAs] = response.json ?? response.xml ?? response.body;
+        const savedVal = response.json ?? response.xml ?? response.body;
+        ctx.variables[args.saveAs] = savedVal;
+        if (isSensitiveKey(args.saveAs) && typeof savedVal === 'string' && savedVal.length >= 3) {
+          ctx.secretValues?.add(savedVal);
+        }
       }
 
       return {
@@ -214,6 +219,67 @@ export const apiKeywords: Array<KeywordDefinition<unknown>> = [
         };
       }
       return { status: 'passed', message: `Checkpoint "${cp.name}" matched` };
+    },
+  }),
+
+  defineKeyword({
+    name: 'extractJsonPath',
+    category: 'api',
+    description:
+      'Extract a value at a JSONPath from the last JSON response and store into a variable',
+    argsSchema: z.object({
+      path: z.string().min(1),
+      saveAs: z.string().min(1),
+    }),
+    execute: async (ctx, args) => {
+      const res = getLastResponse(ctx);
+      if (res.json === undefined) {
+        return { status: 'failed', message: 'Last response body is not valid JSON' };
+      }
+      const value = evaluatePath(res.json, args.path);
+      if (value === undefined) {
+        return {
+          status: 'failed',
+          message: `JSONPath "${args.path}" returned undefined`,
+        };
+      }
+      ctx.variables[args.saveAs] = value;
+      if (isSensitiveKey(args.saveAs) && typeof value === 'string' && value.length >= 3) {
+        ctx.secretValues?.add(value);
+      }
+      return {
+        status: 'passed',
+        message: `Extracted ${args.path} into "${args.saveAs}"`,
+      };
+    },
+  }),
+
+  defineKeyword({
+    name: 'extractHeader',
+    category: 'api',
+    description: 'Extract an HTTP response header from the last API response into a variable',
+    argsSchema: z.object({
+      headerName: z.string().min(1),
+      saveAs: z.string().min(1),
+    }),
+    execute: async (ctx, args) => {
+      const res = getLastResponse(ctx);
+      const target = args.headerName.toLowerCase();
+      const entry = Object.entries(res.headers).find(([k]) => k.toLowerCase() === target);
+      if (!entry) {
+        return {
+          status: 'failed',
+          message: `Response header "${args.headerName}" not found`,
+        };
+      }
+      ctx.variables[args.saveAs] = entry[1];
+      if (isSensitiveKey(args.saveAs) && entry[1].length >= 3) {
+        ctx.secretValues?.add(entry[1]);
+      }
+      return {
+        status: 'passed',
+        message: `Extracted header "${args.headerName}" into "${args.saveAs}"`,
+      };
     },
   }),
 ];

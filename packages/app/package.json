@@ -1,6 +1,6 @@
 {
   "name": "@skena/app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Skena IDE — All-in-one Web, API, Mobile, and Windows Desktop test automation studio",
   "homepage": "https://github.com/Kisanagi/SkenaStudio",
@@ -28,6 +28,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@skena/core": "workspace:*",
     "@skena/plugin-api": "workspace:*",
+    "@skena/plugin-db": "workspace:*",
     "@skena/plugin-desktop": "workspace:*",
     "@skena/plugin-mobile": "workspace:*",
     "@skena/plugin-web": "workspace:*",

@@ -1,8 +1,16 @@
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { defineKeyword, type KeywordDefinition } from '@skena/core';
 import { z } from 'zod';
 import { CoerceBool, getWebSession } from '../session.js';
+
+function resolveSafeScreenshotFile(rawName?: string): string {
+  const base = basename((rawName ?? '').trim()).replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (!base || base === '.' || base === '..') {
+    return `screenshot_${Date.now()}.png`;
+  }
+  return base;
+}
 
 export const utilityKeywords: Array<KeywordDefinition<unknown>> = [
   defineKeyword({
@@ -10,14 +18,14 @@ export const utilityKeywords: Array<KeywordDefinition<unknown>> = [
     category: 'utility',
     description: 'Capture a screenshot of the current page',
     argsSchema: z.object({
-      fileName: z.string().min(1).default(`screenshot_${Date.now()}.png`),
+      fileName: z.string().min(1).optional(),
       fullPage: CoerceBool(true),
     }),
     execute: async (ctx, args) => {
       const session = getWebSession(ctx);
       const dir = join(ctx.reportDir, 'screenshots');
       await mkdir(dir, { recursive: true });
-      const filePath = join(dir, args.fileName);
+      const filePath = join(dir, resolveSafeScreenshotFile(args.fileName));
       await session.page.screenshot({ path: filePath, fullPage: args.fullPage });
       return { status: 'passed', message: `Saved screenshot to ${filePath}`, data: { filePath } };
     },

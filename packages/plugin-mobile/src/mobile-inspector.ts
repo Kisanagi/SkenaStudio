@@ -58,10 +58,17 @@ export function parseMobilePageSource(xml: string): MobileUiElement[] {
       const xpath = `${parentPath}/${tag}[${idx}]`;
 
       const rawAttrs = (node[':@'] as Record<string, string> | undefined) ?? {};
-      const text = rawAttrs['@_text'] ?? rawAttrs['@_label'] ?? '';
+      const text = rawAttrs['@_text'] ?? rawAttrs['@_label'] ?? rawAttrs['@_value'] ?? '';
       const contentDesc = rawAttrs['@_content-desc'] ?? rawAttrs['@_name'] ?? '';
       const resourceId = rawAttrs['@_resource-id'] ?? '';
-      const bounds = rawAttrs['@_bounds'] ?? '';
+      let bounds = rawAttrs['@_bounds'] ?? '';
+      if (!bounds && rawAttrs['@_x'] !== undefined && rawAttrs['@_y'] !== undefined) {
+        const x = Number(rawAttrs['@_x']) || 0;
+        const y = Number(rawAttrs['@_y']) || 0;
+        const w = Number(rawAttrs['@_width']) || 0;
+        const h = Number(rawAttrs['@_height']) || 0;
+        bounds = `[${x},${y}][${x + w},${y + h}]`;
+      }
 
       if (text || contentDesc || resourceId) {
         const cleanName = (contentDesc || resourceId.split('/').pop() || text || tag)

@@ -43,4 +43,17 @@ export const apiKeywordMetadata: ApiKeywordMeta[] = [
       'Compare actual data (last API JSON, variable, or Test Data file) with a saved Checkpoint snapshot',
     argNames: ['checkpointId', 'source', 'variableName', 'dataFile'],
   },
+  {
+    name: 'extractJsonPath',
+    category: 'api',
+    description:
+      'Extract a value via JSONPath from the last JSON response and save into a variable',
+    argNames: ['path', 'saveAs'],
+  },
+  {
+    name: 'extractHeader',
+    category: 'api',
+    description: 'Extract an HTTP header from the last API response and save into a variable',
+    argNames: ['headerName', 'saveAs'],
+  },
 ];

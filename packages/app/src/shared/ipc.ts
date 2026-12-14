@@ -25,6 +25,21 @@ export type AppInfoResponse = z.infer<typeof AppInfoResponseSchema>;
 export const AiProviderSchema = z.enum(['ollama', 'openai', 'gemini', 'anthropic', 'custom']);
 export type AiProvider = z.infer<typeof AiProviderSchema>;
 
+export const GridProviderSchema = z.enum([
+  'playwright-grid',
+  'cdp',
+  'browserstack',
+  'saucelabs',
+  'lambdatest',
+]);
+export type GridProvider = z.infer<typeof GridProviderSchema>;
+
+export const NotificationChannelSchema = z.enum(['slack', 'teams', 'discord', 'email']);
+export type NotificationChannelType = z.infer<typeof NotificationChannelSchema>;
+
+export const TrackerProviderSchema = z.enum(['jira', 'testrail', 'xray', 'azure-devops']);
+export type TrackerProviderType = z.infer<typeof TrackerProviderSchema>;
+
 export const AppSettingsSchema = z.object({
   theme: z.enum(['dark', 'light']).default('dark'),
   language: z.enum(['id', 'en']).default('id'),
@@ -35,6 +50,25 @@ export const AppSettingsSchema = z.object({
   aiProvider: AiProviderSchema.default('ollama'),
   aiBaseUrl: z.string().default('http://127.0.0.1:11434/v1'),
   aiModel: z.string().default('qwen2.5-coder:7b'),
+  // Phase 16.1 Cloud Browser Grid
+  gridEnabled: z.boolean().default(false),
+  gridProvider: GridProviderSchema.default('playwright-grid'),
+  gridWsEndpoint: z.string().default(''),
+  gridUsername: z.string().default(''),
+  // Phase 16.3 Notifications
+  notifyEnabled: z.boolean().default(false),
+  notifyChannel: NotificationChannelSchema.default('slack'),
+  notifyWebhookUrl: z.string().default(''),
+  notifyOnlyOnFailure: z.boolean().default(false),
+  notifyEmailFrom: z.string().default(''),
+  notifyEmailTo: z.string().default(''),
+  // Phase 16.2 Issue Trackers
+  trackerEnabled: z.boolean().default(false),
+  trackerProvider: TrackerProviderSchema.default('jira'),
+  trackerBaseUrl: z.string().default(''),
+  trackerUsername: z.string().default(''),
+  trackerProjectKey: z.string().default(''),
+  trackerTestRailRunId: z.string().default(''),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
@@ -69,6 +103,14 @@ export const OpenProjectRequestSchema = z.object({
 });
 export type OpenProjectRequest = z.infer<typeof OpenProjectRequestSchema>;
 
+export const KeywordMetaSchema = z.object({
+  name: z.string(),
+  category: z.string(),
+  description: z.string(),
+  argNames: z.array(z.string()),
+});
+export type KeywordMeta = z.infer<typeof KeywordMetaSchema>;
+
 export const ProjectSummarySchema = z.object({
   rootDir: z.string(),
   config: ProjectConfigSchema,
@@ -76,10 +118,13 @@ export const ProjectSummarySchema = z.object({
   profiles: z.array(z.string()),
   profileVariables: z.record(z.array(z.string())).default({}),
   testSuites: z.array(z.string()),
+  testSuiteCollections: z.array(z.string()).default([]),
   testCases: z.array(z.string()),
   objectIds: z.array(z.string()),
   apiRequestIds: z.array(z.string()).default([]),
   checkpointIds: z.array(z.string()).default([]),
+  dataFiles: z.array(z.string()).default([]),
+  customKeywords: z.array(KeywordMetaSchema).default([]),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>;
 
@@ -104,18 +149,65 @@ export type WriteFileRequest = z.infer<typeof WriteFileRequestSchema>;
 
 export const CreateItemRequestSchema = z.object({
   projectDir: z.string().min(1),
-  kind: z.enum(['testCase', 'object', 'api', 'suite', 'profile']),
+  kind: z.enum([
+    'testCase',
+    'object',
+    'api',
+    'suite',
+    'collection',
+    'profile',
+    'keyword',
+    'listener',
+    'dataFile',
+  ]),
   name: z.string().min(1),
 });
 export type CreateItemRequest = z.infer<typeof CreateItemRequestSchema>;
 
-export const KeywordMetaSchema = z.object({
-  name: z.string(),
-  category: z.string(),
-  description: z.string(),
-  argNames: z.array(z.string()),
+export const RenameFileRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  relPath: z.string().min(1),
+  newName: z.string().min(1),
 });
-export type KeywordMeta = z.infer<typeof KeywordMetaSchema>;
+export type RenameFileRequest = z.infer<typeof RenameFileRequestSchema>;
+
+export const CreateFolderRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  parentRelPath: z.string().min(1),
+  folderName: z.string().min(1),
+});
+export type CreateFolderRequest = z.infer<typeof CreateFolderRequestSchema>;
+
+export const SearchProjectRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  query: z.string().min(1),
+});
+export type SearchProjectRequest = z.infer<typeof SearchProjectRequestSchema>;
+
+export const SearchMatchSchema = z.object({
+  relPath: z.string(),
+  line: z.number().int().min(1),
+  preview: z.string(),
+});
+export type SearchMatch = z.infer<typeof SearchMatchSchema>;
+
+export const ReadTestDataRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  relPath: z.string().min(1),
+  sheetName: z.string().optional(),
+});
+export type ReadTestDataRequest = z.infer<typeof ReadTestDataRequestSchema>;
+
+export const TestDataPreviewResponseSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    columns: z.array(z.string()),
+    rows: z.array(z.record(z.unknown())),
+    totalRows: z.number().int().min(0),
+  }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+]);
+export type TestDataPreviewResponse = z.infer<typeof TestDataPreviewResponseSchema>;
 
 export const StartRunRequestSchema = z.object({
   projectDir: z.string().min(1),
@@ -338,6 +430,9 @@ export const MobileInspectRequestSchema = z.object({
   app: z.string().optional(),
   appPackage: z.string().optional(),
   appActivity: z.string().optional(),
+  bundleId: z.string().optional(),
+  udid: z.string().optional(),
+  platformVersion: z.string().optional(),
 });
 export type MobileInspectRequest = z.infer<typeof MobileInspectRequestSchema>;
 
@@ -408,18 +503,106 @@ export const UpdateCheckResultSchema = z.object({
 });
 export type UpdateCheckResult = z.infer<typeof UpdateCheckResultSchema>;
 
+export const IntegrationSecretNameSchema = z.enum([
+  'grid_access_key',
+  'notify_api_key',
+  'tracker_token',
+]);
+export type IntegrationSecretName = z.infer<typeof IntegrationSecretNameSchema>;
+
+export const SetIntegrationSecretRequestSchema = z.object({
+  name: IntegrationSecretNameSchema,
+  value: z.string().min(1),
+});
+export type SetIntegrationSecretRequest = z.infer<typeof SetIntegrationSecretRequestSchema>;
+
+export const PublishTrackerRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  reportRelPath: z.string().optional(),
+});
+export type PublishTrackerRequest = z.infer<typeof PublishTrackerRequestSchema>;
+
+export const AnalyticsSummarySchema = z.object({
+  totalRuns: z.number(),
+  totalCaseExecutions: z.number(),
+  overallPassRate: z.number(),
+  averageRunDurationMs: z.number(),
+  recentTrend: z.array(
+    z.object({
+      runId: z.string(),
+      suiteName: z.string(),
+      startedAt: z.string(),
+      status: z.string(),
+      passed: z.number(),
+      failed: z.number(),
+      total: z.number(),
+      passRate: z.number(),
+      durationMs: z.number(),
+    }),
+  ),
+  flakyCases: z.array(
+    z.object({
+      caseName: z.string(),
+      runs: z.number(),
+      passes: z.number(),
+      fails: z.number(),
+      flips: z.number(),
+      flakinessScore: z.number(),
+      lastStatus: z.string(),
+    }),
+  ),
+  slowestCases: z.array(
+    z.object({
+      caseName: z.string(),
+      runs: z.number(),
+      avgDurationMs: z.number(),
+      maxDurationMs: z.number(),
+    }),
+  ),
+});
+export type AnalyticsSummaryDto = z.infer<typeof AnalyticsSummarySchema>;
+
+export const PluginCatalogItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  category: z.enum(['official', 'community']),
+  description: z.string(),
+  keywordsCount: z.number(),
+  builtIn: z.boolean(),
+});
+export type PluginCatalogItemDto = z.infer<typeof PluginCatalogItemSchema>;
+
+export const UpdateProjectPluginsRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  plugins: z.array(z.string()),
+});
+export type UpdateProjectPluginsRequest = z.infer<typeof UpdateProjectPluginsRequestSchema>;
+
+export const CreateStarterPluginRequestSchema = z.object({
+  projectDir: z.string().min(1),
+  name: z.string().min(1),
+});
+export type CreateStarterPluginRequest = z.infer<typeof CreateStarterPluginRequestSchema>;
+
 export const MenuActionSchema = z.enum([
   'file:openProject',
   'file:newTestCase',
   'file:newObject',
   'file:newApi',
   'file:newSuite',
+  'file:newCollection',
+  'file:newDataFile',
   'file:newProfile',
+  'file:newKeyword',
+  'file:newListener',
   'file:save',
   'file:saveAll',
   'file:closeTab',
   'file:refresh',
   'file:settings',
+  'edit:find',
+  'edit:undo',
+  'edit:redo',
   'run:start',
   'run:startCase',
   'run:debugCase',
@@ -432,6 +615,8 @@ export const MenuActionSchema = z.enum([
   'tools:ai',
   'tools:mobile',
   'tools:desktop',
+  'tools:analytics',
+  'tools:plugins',
   'tools:git',
 ]);
 export type MenuAction = z.infer<typeof MenuActionSchema>;
@@ -449,10 +634,25 @@ export interface SkenaBridge {
   writeFile: (req: WriteFileRequest) => Promise<SimpleResult>;
   createItem: (req: CreateItemRequest) => Promise<SimpleResult>;
   deleteFile: (req: ReadFileRequest) => Promise<SimpleResult>;
+  renameFile: (req: RenameFileRequest) => Promise<SimpleResult>;
+  duplicateFile: (req: ReadFileRequest) => Promise<SimpleResult>;
+  createFolder: (req: CreateFolderRequest) => Promise<SimpleResult>;
+  searchProject: (req: SearchProjectRequest) => Promise<SearchMatch[]>;
+  findUsages: (req: SearchProjectRequest) => Promise<SearchMatch[]>;
+  readTestData: (req: ReadTestDataRequest) => Promise<TestDataPreviewResponse>;
   listReports: (projectDir: string) => Promise<ReportEntry[]>;
   readReportHtml: (req: ReadFileRequest) => Promise<SimpleResult>;
   openReportExternal: (req: ReadFileRequest) => Promise<SimpleResult>;
   validateProject: (req: ValidateProjectRequest) => Promise<ValidationIssueDto[]>;
+  getProjectAnalytics: (projectDir: string) => Promise<AnalyticsSummaryDto>;
+  listPluginCatalog: () => Promise<PluginCatalogItemDto[]>;
+  updateProjectPlugins: (req: UpdateProjectPluginsRequest) => Promise<SimpleResult>;
+  createStarterPlugin: (req: CreateStarterPluginRequest) => Promise<SimpleResult>;
+  setIntegrationSecret: (req: SetIntegrationSecretRequest) => Promise<SimpleResult>;
+  hasIntegrationSecret: (name: IntegrationSecretName) => Promise<boolean>;
+  clearIntegrationSecret: (name: IntegrationSecretName) => Promise<SimpleResult>;
+  testNotification: () => Promise<SimpleResult>;
+  publishToTracker: (req: PublishTrackerRequest) => Promise<SimpleResult>;
   listKeywords: () => Promise<KeywordMeta[]>;
   startRun: (req: StartRunRequest) => Promise<SimpleResult>;
   stopRun: () => Promise<SimpleResult>;

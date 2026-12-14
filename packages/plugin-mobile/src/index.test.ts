@@ -5,7 +5,15 @@ import { join } from 'node:path';
 import { KeywordRegistry, loadProject, runTestSuite } from '@skena/core';
 import { ProjectConfigSchema, TestSuiteSchema } from '@skena/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseAdbDevicesOutput, parseMobilePageSource, registerMobilePlugin } from './index.js';
+import {
+  AppiumClient,
+  parseAdbDevicesOutput,
+  parseMobilePageSource,
+  parseSimctlDevicesJson,
+  registerMobilePlugin,
+} from './index.js';
+
+let lastSessionCaps: Record<string, unknown> = {};
 
 let server: Server;
 let serverUrl: string;
@@ -32,6 +40,10 @@ beforeAll(async () => {
       if (req.method === 'GET' && url === '/status') {
         res.end(JSON.stringify({ value: { ready: true, message: 'Mock Appium ready' } }));
       } else if (req.method === 'POST' && url === '/session') {
+        const parsed = JSON.parse(body || '{}') as {
+          capabilities?: { alwaysMatch?: Record<string, unknown> };
+        };
+        lastSessionCaps = parsed.capabilities?.alwaysMatch ?? {};
         res.end(JSON.stringify({ value: { sessionId: 'mock-session-1' } }));
       } else if (req.method === 'POST' && url.endsWith('/element')) {
         res.end(
@@ -179,5 +191,52 @@ describe('@skena/plugin-mobile', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('supports iOS XCUITest capabilities, simctl simulator discovery, and iOS XML inspection', async () => {
+    const simJson = JSON.stringify({
+      devices: {
+        'com.apple.CoreSimulator.SimRuntime.iOS-17-5': [
+          { udid: 'IOS-SIM-001', name: 'iPhone 15 Pro', state: 'Booted', isAvailable: true },
+          { udid: 'IOS-SIM-002', name: 'Old iPhone', state: 'Shutdown', isAvailable: false },
+        ],
+      },
+    });
+    const sims = parseSimctlDevicesJson(simJson);
+    expect(sims).toHaveLength(1);
+    expect(sims[0]).toMatchObject({
+      id: 'IOS-SIM-001',
+      platform: 'iOS',
+      state: 'booted',
+      model: 'iPhone 15 Pro',
+      isEmulator: true,
+    });
+
+    const iosXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <AppiumAUT>
+        <XCUIElementTypeApplication name="DemoApp" label="DemoApp" x="0" y="0" width="390" height="844">
+          <XCUIElementTypeTextField name="emailField" label="Email" value="" x="20" y="100" width="350" height="44" />
+          <XCUIElementTypeButton name="submitBtn" label="Continue" x="20" y="180" width="350" height="48" />
+        </XCUIElementTypeApplication>
+      </AppiumAUT>`;
+    const iosEls = parseMobilePageSource(iosXml);
+    expect(
+      iosEls.some((e) => e.tag === 'XCUIElementTypeButton' && e.contentDesc === 'submitBtn'),
+    ).toBe(true);
+    expect(iosEls.find((e) => e.contentDesc === 'submitBtn')?.bounds).toBe('[20,180][370,228]');
+
+    const client = new AppiumClient(serverUrl);
+    await client.createSession({
+      platformName: 'iOS',
+      deviceName: 'iPhone 15 Pro',
+      bundleId: 'com.skena.demo',
+      platformVersion: '17.5',
+      udid: 'IOS-SIM-001',
+    });
+    expect(lastSessionCaps['appium:automationName']).toBe('XCUITest');
+    expect(lastSessionCaps['appium:bundleId']).toBe('com.skena.demo');
+    expect(lastSessionCaps['appium:platformVersion']).toBe('17.5');
+    expect(lastSessionCaps['appium:udid']).toBe('IOS-SIM-001');
+    await client.deleteSession();
   });
 });

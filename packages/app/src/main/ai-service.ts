@@ -29,9 +29,14 @@ export function getDefaultBaseUrl(provider: AiProvider): string {
   }
 }
 
+const OLLAMA_TAGS_TIMEOUT_MS = 10000;
+const LLM_REQUEST_TIMEOUT_MS = 120000;
+
 export async function listOllamaModels(rawBaseUrl: string): Promise<string[]> {
   const origin = rawBaseUrl.replace(/\/v1\/?$/, '').replace(/\/+$/, '');
-  const res = await fetch(`${origin}/api/tags`);
+  const res = await fetch(`${origin}/api/tags`, {
+    signal: AbortSignal.timeout(OLLAMA_TAGS_TIMEOUT_MS),
+  });
   if (!res.ok) {
     throw new Error(
       `Ollama tidak merespons (HTTP ${res.status}). Pastikan Ollama sedang berjalan.`,
@@ -87,6 +92,7 @@ export async function generateTestCaseWithLlm(params: {
         system: systemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       }),
+      signal: AbortSignal.timeout(LLM_REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new Error(`Anthropic API error HTTP ${res.status}: ${await res.text()}`);
@@ -109,6 +115,7 @@ export async function generateTestCaseWithLlm(params: {
           { role: 'user', content: userPrompt },
         ],
       }),
+      signal: AbortSignal.timeout(LLM_REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new Error(`LLM API error HTTP ${res.status}: ${await res.text()}`);

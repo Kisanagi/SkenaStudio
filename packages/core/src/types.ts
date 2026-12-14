@@ -8,13 +8,14 @@ import type {
   TestCase,
   TestObject,
   TestSuite,
+  TestSuiteCollection,
 } from '@skena/schema';
 import type { z } from 'zod';
 import type { DebugController } from './debugger.js';
 import type { EngineEvent, LogLevel, RunStatus } from './events.js';
 
 export type KeywordCategory =
-  'navigation' | 'action' | 'verification' | 'utility' | 'api' | 'custom';
+  'navigation' | 'action' | 'verification' | 'utility' | 'api' | 'database' | 'custom';
 
 export interface KeywordResult {
   status: 'passed' | 'failed';
@@ -31,6 +32,7 @@ export interface LoadedProject {
   checkpoints: Map<string, Checkpoint>;
   testCases: Map<string, TestCase>;
   testSuites: Map<string, TestSuite>;
+  testSuiteCollections?: Map<string, TestSuiteCollection>;
 }
 
 export interface HealedSelectorRecord {
@@ -38,6 +40,27 @@ export interface HealedSelectorRecord {
   originalSelector: SelectorCandidate;
   healedSelector: SelectorCandidate;
   timestamp: string;
+}
+
+export interface VisualDiffRecord {
+  name: string;
+  baselinePath: string;
+  actualPath: string;
+  diffPath?: string;
+  mismatchPixels: number;
+  totalPixels: number;
+  mismatchRatio: number;
+  threshold: number;
+  passed: boolean;
+  isNewBaseline: boolean;
+}
+
+export interface GridConfig {
+  provider: 'playwright-grid' | 'cdp' | 'browserstack' | 'saucelabs' | 'lambdatest';
+  wsEndpoint?: string;
+  username?: string;
+  accessKey?: string;
+  capabilities?: Record<string, unknown>;
 }
 
 export interface ExecutionContext {
@@ -48,14 +71,20 @@ export interface ExecutionContext {
   headless: boolean;
   recordTrace: boolean;
   recordVideo: boolean;
+  recordHar?: boolean;
+  grid?: GridConfig;
   selfHealing: boolean;
   defaultTimeoutMs: number;
   profile: Profile;
   variables: Record<string, unknown>;
+  secretValues?: Set<string>;
   objects: Map<string, TestObject>;
   apiRequests: Map<string, ApiRequest>;
   checkpoints: Map<string, Checkpoint>;
+  testCases?: Map<string, TestCase>;
+  callStack?: Set<string>;
   healedSelectors: HealedSelectorRecord[];
+  visualDiffs?: VisualDiffRecord[];
   services: Map<string, unknown>;
   emit: (event: EngineEvent) => void;
   log: (level: LogLevel, message: string) => void;
@@ -63,7 +92,7 @@ export interface ExecutionContext {
   finalizeCaseArtifacts?: (
     caseId: string,
     attempt: number,
-  ) => Promise<{ tracePath?: string; videoPath?: string }>;
+  ) => Promise<{ tracePath?: string; videoPath?: string; harPath?: string }>;
   cleanupHooks: Array<() => Promise<void>>;
   signal?: AbortSignal;
   debugger?: DebugController;
@@ -97,7 +126,9 @@ export interface CaseRunResult {
   steps: StepRunResult[];
   tracePath?: string;
   videoPath?: string;
+  harPath?: string;
   healedSelectors?: HealedSelectorRecord[];
+  visualDiffs?: VisualDiffRecord[];
 }
 
 export interface SuiteRunResult {
@@ -112,4 +143,5 @@ export interface SuiteRunResult {
   durationMs: number;
   cases: CaseRunResult[];
   healedSelectors?: HealedSelectorRecord[];
+  visualDiffs?: VisualDiffRecord[];
 }

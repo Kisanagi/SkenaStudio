@@ -1,7 +1,19 @@
-import { loadProject, validateProjectStatic } from '@skena/core';
+import {
+  analyzeProjectReports,
+  BUILTIN_PLUGIN_CATALOG,
+  controlFlowKeywordMetadata,
+  discoverCustomKeywordMetadata,
+  loadProject,
+  validateProjectStatic,
+} from '@skena/core';
 import { executeApiRequest } from '@skena/plugin-api';
 import { apiKeywordMetadata } from '@skena/plugin-api/metadata';
-import { DesktopSidecarClient, type DesktopUiNode } from '@skena/plugin-desktop';
+import { dbKeywordMetadata } from '@skena/plugin-db/metadata';
+import {
+  createDesktopAgent,
+  type DesktopAgentBridge,
+  type DesktopUiNode,
+} from '@skena/plugin-desktop';
 import { desktopKeywordMetadata } from '@skena/plugin-desktop/metadata';
 import {
   AppiumClient,
@@ -14,12 +26,15 @@ import { BrowserTypeSchema } from '@skena/schema';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import {
   AiProviderSchema,
+  AnalyticsSummarySchema,
   ApiResponseResultSchema,
   AppInfoResponseSchema,
   ApplyHealingRequestSchema,
   BrowserInstallStatusSchema,
+  CreateFolderRequestSchema,
   CreateItemRequestSchema,
   CreateProjectRequestSchema,
+  CreateStarterPluginRequestSchema,
   DebugCommandSchema,
   DesktopInspectRequestSchema,
   DesktopInspectResponseSchema,
@@ -29,6 +44,7 @@ import {
   GitDiffRequestSchema,
   GitPathsRequestSchema,
   GitStatusResponseSchema,
+  IntegrationSecretNameSchema,
   IpcChannels,
   KeywordMetaSchema,
   MobileEnvStatusSchema,
@@ -36,16 +52,25 @@ import {
   MobileInspectResponseSchema,
   OpenProjectRequestSchema,
   OpenProjectResponseSchema,
+  PluginCatalogItemSchema,
+  PublishTrackerRequestSchema,
   ReadFileRequestSchema,
+  ReadTestDataRequestSchema,
   RecorderCommandSchema,
+  RenameFileRequestSchema,
   SaveRecordingRequestSchema,
   SaveSpiedObjectRequestSchema,
+  SearchMatchSchema,
+  SearchProjectRequestSchema,
   SendApiRequestSchema,
   SetApiKeyRequestSchema,
+  SetIntegrationSecretRequestSchema,
   SimpleResultSchema,
   StartRecorderRequestSchema,
   StartRunRequestSchema,
+  TestDataPreviewResponseSchema,
   UpdateCheckResultSchema,
+  UpdateProjectPluginsRequestSchema,
   UpdateSettingsRequestSchema,
   ValidateProjectRequestSchema,
   ValidationIssueSchema,
@@ -55,21 +80,34 @@ import {
 import { generateTestCaseWithLlm, listOllamaModels } from './ai-service.js';
 import { getBrowserInstallStatus, installPlaywrightBrowser } from './browser-installer.js';
 import { getGitStatus, gitCommit, gitDiff, gitInit, gitStage, gitUnstage } from './git-service.js';
+import {
+  createStarterProjectPlugin,
+  publishReportToTracker,
+  sendPostRunNotificationIfEnabled,
+  sendTestNotification,
+  updateProjectPluginList,
+} from './integrations-service.js';
 import { checkForAppUpdates } from './updater.js';
 import { deleteSecret, getSecret, hasSecret, setSecret } from './secrets.js';
 import {
   applyHealedSelector,
   createNewProject,
+  createProjectFolder,
   createProjectItem,
   deleteProjectFile,
+  duplicateProjectFile,
+  findProjectUsages,
   listProjectReports,
   openExistingProject,
   ProjectWatcher,
   readProjectFile,
   readProjectReportHtml,
+  readProjectTestData,
+  renameProjectFile,
   resolveProjectReportPath,
   saveRecordedArtifacts,
   saveSpiedTestObject,
+  searchProjectFiles,
   writeProjectFile,
 } from './project-service.js';
 import { RecorderProcessService } from './recorder-service.js';
@@ -78,8 +116,10 @@ import { addRecentProject, loadSettings, saveSettings } from './settings.js';
 
 function getKeywordMetadata(): KeywordMeta[] {
   return [
+    ...controlFlowKeywordMetadata,
     ...webKeywordMetadata,
     ...apiKeywordMetadata,
+    ...dbKeywordMetadata,
     ...mobileKeywordMetadata,
     ...desktopKeywordMetadata,
   ].map((kw) => KeywordMetaSchema.parse(kw));
@@ -91,7 +131,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   const watcher = new ProjectWatcher();
   const runner = new RunnerService();
   const recorder = new RecorderProcessService();
-  let desktopClient: DesktopSidecarClient | null = null;
+  let desktopClient: DesktopAgentBridge | null = null;
 
   const notifyProjectChanged = () => {
     const win = getMainWindow();
@@ -210,9 +250,85 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     }
   });
 
+  ipcMain.handle(IpcChannels.PROJECT_RENAME_FILE, async (_ev, raw: unknown) => {
+    try {
+      const req = RenameFileRequestSchema.parse(raw);
+      const nextRelPath = await renameProjectFile(req.projectDir, req.relPath, req.newName);
+      return SimpleResultSchema.parse({ ok: true, data: nextRelPath });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_DUPLICATE_FILE, async (_ev, raw: unknown) => {
+    try {
+      const req = ReadFileRequestSchema.parse(raw);
+      const copyRelPath = await duplicateProjectFile(req.projectDir, req.relPath);
+      return SimpleResultSchema.parse({ ok: true, data: copyRelPath });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_CREATE_FOLDER, async (_ev, raw: unknown) => {
+    try {
+      const req = CreateFolderRequestSchema.parse(raw);
+      const created = await createProjectFolder(req.projectDir, req.parentRelPath, req.folderName);
+      return SimpleResultSchema.parse({ ok: true, data: created });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_SEARCH, async (_ev, raw: unknown) => {
+    try {
+      const req = SearchProjectRequestSchema.parse(raw);
+      const matches = await searchProjectFiles(req.projectDir, req.query);
+      return matches.map((m) => SearchMatchSchema.parse(m));
+    } catch {
+      return [];
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_FIND_USAGES, async (_ev, raw: unknown) => {
+    try {
+      const req = SearchProjectRequestSchema.parse(raw);
+      const matches = await findProjectUsages(req.projectDir, req.query);
+      return matches.map((m) => SearchMatchSchema.parse(m));
+    } catch {
+      return [];
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_READ_TEST_DATA, async (_ev, raw: unknown) => {
+    try {
+      const req = ReadTestDataRequestSchema.parse(raw);
+      const preview = await readProjectTestData(req.projectDir, req.relPath, req.sheetName);
+      return TestDataPreviewResponseSchema.parse({ ok: true, ...preview });
+    } catch (err) {
+      return TestDataPreviewResponseSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
   ipcMain.handle(IpcChannels.PROJECT_LIST_REPORTS, async (_ev, projectDir: unknown) => {
     if (typeof projectDir !== 'string' || !projectDir) return [];
-    return listProjectReports(projectDir);
+    try {
+      return await listProjectReports(projectDir);
+    } catch {
+      return [];
+    }
   });
 
   ipcMain.handle(IpcChannels.PROJECT_READ_REPORT_HTML, async (_ev, raw: unknown) => {
@@ -244,11 +360,136 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   });
 
   ipcMain.handle(IpcChannels.PROJECT_VALIDATE, async (_ev, raw: unknown) => {
-    const req = ValidateProjectRequestSchema.parse(raw);
-    const project = await loadProject(req.projectDir);
-    const knownKeywords = getKeywordMetadata().map((k) => k.name);
-    const issues = validateProjectStatic(project, knownKeywords, req.profileName);
-    return issues.map((i) => ValidationIssueSchema.parse(i));
+    try {
+      const req = ValidateProjectRequestSchema.parse(raw);
+      const project = await loadProject(req.projectDir);
+      const customKws = await discoverCustomKeywordMetadata(req.projectDir);
+      const knownKeywords = [
+        ...getKeywordMetadata().map((k) => k.name),
+        ...customKws.map((k) => k.name),
+      ];
+      const issues = validateProjectStatic(project, knownKeywords, req.profileName);
+      return issues.map((i) => ValidationIssueSchema.parse(i));
+    } catch (err) {
+      return [
+        ValidationIssueSchema.parse({
+          severity: 'error',
+          file: 'project.json',
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      ];
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PROJECT_GET_ANALYTICS, async (_ev, projectDir: unknown) => {
+    const empty = {
+      totalRuns: 0,
+      totalCaseExecutions: 0,
+      overallPassRate: 0,
+      averageRunDurationMs: 0,
+      recentTrend: [],
+      flakyCases: [],
+      slowestCases: [],
+    };
+    if (typeof projectDir !== 'string' || !projectDir) {
+      return AnalyticsSummarySchema.parse(empty);
+    }
+    try {
+      return AnalyticsSummarySchema.parse(await analyzeProjectReports(projectDir));
+    } catch {
+      return AnalyticsSummarySchema.parse(empty);
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PLUGINS_LIST_CATALOG, () => {
+    return BUILTIN_PLUGIN_CATALOG.map((p) => PluginCatalogItemSchema.parse(p));
+  });
+
+  ipcMain.handle(IpcChannels.PLUGINS_UPDATE_PROJECT, async (_ev, raw: unknown) => {
+    try {
+      const req = UpdateProjectPluginsRequestSchema.parse(raw);
+      await updateProjectPluginList(req.projectDir, req.plugins);
+      return SimpleResultSchema.parse({ ok: true });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PLUGINS_CREATE_STARTER, async (_ev, raw: unknown) => {
+    try {
+      const req = CreateStarterPluginRequestSchema.parse(raw);
+      const relPath = await createStarterProjectPlugin(req.projectDir, req.name);
+      return SimpleResultSchema.parse({ ok: true, data: relPath });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.INTEGRATIONS_SET_SECRET, async (_ev, raw: unknown) => {
+    try {
+      const req = SetIntegrationSecretRequestSchema.parse(raw);
+      await setSecret(`integration_${req.name}`, req.value);
+      return SimpleResultSchema.parse({ ok: true });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.INTEGRATIONS_HAS_SECRET, async (_ev, rawName: unknown) => {
+    const parsed = IntegrationSecretNameSchema.safeParse(rawName);
+    if (!parsed.success) return false;
+    return hasSecret(`integration_${parsed.data}`);
+  });
+
+  ipcMain.handle(IpcChannels.INTEGRATIONS_CLEAR_SECRET, async (_ev, rawName: unknown) => {
+    try {
+      const name = IntegrationSecretNameSchema.parse(rawName);
+      await deleteSecret(`integration_${name}`);
+      return SimpleResultSchema.parse({ ok: true });
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.INTEGRATIONS_TEST_NOTIFY, async () => {
+    try {
+      const res = await sendTestNotification();
+      return SimpleResultSchema.parse(
+        res.ok ? { ok: true, data: res.message } : { ok: false, error: res.message },
+      );
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  ipcMain.handle(IpcChannels.INTEGRATIONS_PUBLISH_TRACKER, async (_ev, raw: unknown) => {
+    try {
+      const req = PublishTrackerRequestSchema.parse(raw);
+      const res = await publishReportToTracker(req.projectDir, req.reportRelPath);
+      return SimpleResultSchema.parse(
+        res.ok ? { ok: true, data: res.message } : { ok: false, error: res.message },
+      );
+    } catch (err) {
+      return SimpleResultSchema.parse({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   ipcMain.handle(IpcChannels.KEYWORDS_LIST, () => getKeywordMetadata());
@@ -257,11 +498,22 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     try {
       const req = StartRunRequestSchema.parse(raw);
       const settings = await loadSettings();
+      const gridAccessKey = settings.gridEnabled
+        ? ((await getSecret('integration_grid_access_key')) ?? undefined)
+        : undefined;
       runner.start(
         {
           ...req,
           browserExecutablePath: settings.browserExecutablePath,
           selfHealingEnabled: settings.selfHealingEnabled,
+          grid: settings.gridEnabled
+            ? {
+                provider: settings.gridProvider,
+                wsEndpoint: settings.gridWsEndpoint || undefined,
+                username: settings.gridUsername || undefined,
+                accessKey: gridAccessKey,
+              }
+            : undefined,
         },
         {
           onEvent: (event) => {
@@ -275,6 +527,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
             if (win && !win.isDestroyed()) {
               win.webContents.send(IpcChannels.EVENT_RUNNER_EXIT, payload);
             }
+            void sendPostRunNotificationIfEnabled(payload.reportDir);
           },
         },
       );
@@ -543,19 +796,32 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   ipcMain.handle(IpcChannels.MOBILE_ENV_STATUS, async (_ev, rawServerUrl: unknown) => {
     const serverUrl =
       typeof rawServerUrl === 'string' && rawServerUrl ? rawServerUrl : 'http://127.0.0.1:4723';
-    return MobileEnvStatusSchema.parse(await getMobileEnvironmentStatus(serverUrl));
+    try {
+      return MobileEnvStatusSchema.parse(await getMobileEnvironmentStatus(serverUrl));
+    } catch (err) {
+      return MobileEnvStatusSchema.parse({
+        adbAvailable: false,
+        appiumReady: false,
+        appiumMessage: err instanceof Error ? err.message : 'Gagal memeriksa environment mobile',
+        devices: [],
+      });
+    }
   });
 
   ipcMain.handle(IpcChannels.MOBILE_INSPECT, async (_ev, raw: unknown) => {
-    const req = MobileInspectRequestSchema.parse(raw);
-    const client = new AppiumClient(req.serverUrl);
+    let client: AppiumClient | null = null;
     try {
+      const req = MobileInspectRequestSchema.parse(raw);
+      client = new AppiumClient(req.serverUrl);
       await client.createSession({
         platformName: req.platformName,
         deviceName: req.deviceName,
         app: req.app,
         appPackage: req.appPackage,
         appActivity: req.appActivity,
+        bundleId: req.bundleId,
+        udid: req.udid,
+        platformVersion: req.platformVersion,
       });
       const [xml, screenshotBase64] = await Promise.all([
         client.getPageSource(),
@@ -569,7 +835,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      await client.deleteSession();
+      await client?.deleteSession();
     }
   });
 
@@ -579,7 +845,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
       if (desktopClient) {
         await desktopClient.stop();
       }
-      desktopClient = new DesktopSidecarClient();
+      desktopClient = createDesktopAgent();
       desktopClient.start((node: DesktopUiNode) => {
         const win = getMainWindow();
         if (win && !win.isDestroyed()) {

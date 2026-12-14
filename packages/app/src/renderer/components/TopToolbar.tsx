@@ -1,5 +1,7 @@
 import type { BrowserType } from '@skena/schema';
 import {
+  BarChart3,
+  Blocks,
   Check,
   CircleDot,
   Crosshair,
@@ -42,6 +44,8 @@ export function TopToolbar() {
     setShowAiModal,
     setShowMobileModal,
     setShowDesktopModal,
+    setShowAnalyticsModal,
+    setShowPluginsModal,
     setRecorderModalMode,
     deleteFile,
     startRun,
@@ -78,10 +82,17 @@ export function TopToolbar() {
             onChange={(e) => setSelectedSuite(e.target.value)}
             disabled={isRunning}
           >
-            {project.testSuites.length === 0 && <option value="">No suites</option>}
+            {project.testSuites.length === 0 && project.testSuiteCollections.length === 0 && (
+              <option value="">No suites</option>
+            )}
             {project.testSuites.map((suite) => (
               <option key={suite} value={suite}>
                 {suite}
+              </option>
+            ))}
+            {project.testSuiteCollections.map((col) => (
+              <option key={col} value={col}>
+                [Collection] {col}
               </option>
             ))}
           </select>
@@ -242,9 +253,29 @@ export function TopToolbar() {
 
       <div className="topbar-group">
         {project && (
-          <button className="btn" title="Git Source Control" onClick={() => setShowGitModal(true)}>
-            <GitBranch size={14} /> {t(lang, 'git')}
-          </button>
+          <>
+            <button
+              className="btn"
+              title="Analytics & Flaky Test Dashboard"
+              onClick={() => setShowAnalyticsModal(true)}
+            >
+              <BarChart3 size={14} /> Analytics
+            </button>
+            <button
+              className="btn"
+              title="Skena Plugins & Marketplace"
+              onClick={() => setShowPluginsModal(true)}
+            >
+              <Blocks size={14} /> Plugins
+            </button>
+            <button
+              className="btn"
+              title="Git Source Control"
+              onClick={() => setShowGitModal(true)}
+            >
+              <GitBranch size={14} /> {t(lang, 'git')}
+            </button>
+          </>
         )}
         <button
           className="btn-icon"

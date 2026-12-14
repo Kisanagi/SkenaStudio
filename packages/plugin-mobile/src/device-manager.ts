@@ -52,11 +52,52 @@ export async function listConnectedAndroidDevices(): Promise<{
   }
 }
 
+export function parseSimctlDevicesJson(jsonStr: string): MobileDeviceInfo[] {
+  try {
+    const parsed = JSON.parse(jsonStr) as {
+      devices?: Record<
+        string,
+        Array<{ udid?: string; name?: string; state?: string; isAvailable?: boolean }>
+      >;
+    };
+    const out: MobileDeviceInfo[] = [];
+    for (const [runtime, list] of Object.entries(parsed.devices ?? {})) {
+      if (!runtime.toLowerCase().includes('ios')) continue;
+      for (const dev of list) {
+        if (!dev.udid || dev.isAvailable === false) continue;
+        out.push({
+          id: dev.udid,
+          platform: 'iOS',
+          state: (dev.state ?? 'Shutdown').toLowerCase(),
+          model: dev.name,
+          isEmulator: true,
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function listIosSimulators(): Promise<MobileDeviceInfo[]> {
+  if (process.platform !== 'darwin') return [];
+  try {
+    const { stdout } = await execFileAsync('xcrun', ['simctl', 'list', 'devices', '--json'], {
+      timeout: 5000,
+    });
+    return parseSimctlDevicesJson(stdout);
+  } catch {
+    return [];
+  }
+}
+
 export async function getMobileEnvironmentStatus(
   serverUrl = 'http://127.0.0.1:4723',
 ): Promise<MobileEnvironmentStatus> {
-  const [adb, appium] = await Promise.all([
+  const [adb, iosSimulators, appium] = await Promise.all([
     listConnectedAndroidDevices(),
+    listIosSimulators(),
     new AppiumClient(serverUrl)
       .checkStatus()
       .then((s) => ({ ready: s.ready, message: s.message ?? 'Appium server ready' }))
@@ -70,6 +111,6 @@ export async function getMobileEnvironmentStatus(
     adbAvailable: adb.adbAvailable,
     appiumReady: appium.ready,
     appiumMessage: appium.message,
-    devices: adb.devices,
+    devices: [...adb.devices, ...iosSimulators],
   };
 }

@@ -1,0 +1,48 @@
+{
+  "name": "@skena/plugin-db",
+  "version": "0.1.0-beta.1",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./metadata": {
+      "types": "./dist/metadata.d.ts",
+      "import": "./dist/metadata.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@skena/core": "workspace:*",
+    "@skena/schema": "workspace:*",
+    "sql.js": "^1.13.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "@types/sql.js": "^1.4.9"
+  },
+  "homepage": "https://github.com/Kisanagi/SkenaStudio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kisanagi/SkenaStudio.git",
+    "directory": "packages/plugin-db"
+  },
+  "bugs": {
+    "url": "https://github.com/Kisanagi/SkenaStudio/issues"
+  }
+}

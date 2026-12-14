@@ -6,9 +6,13 @@ import {
   type KeywordRegistry,
 } from '@skena/core';
 import { z } from 'zod';
-import { DesktopSidecarClient, type DesktopUiNode } from './sidecar-client.js';
+import { createDesktopAgent, type DesktopAgentBridge } from './platform-agent.js';
+import type { DesktopUiNode } from './sidecar-client.js';
 
+export * from './linux-bridge.js';
+export * from './macos-bridge.js';
 export * from './metadata.js';
+export * from './platform-agent.js';
 export * from './sidecar-client.js';
 
 const DESKTOP_SESSION_KEY = 'desktop:session';
@@ -24,20 +28,20 @@ const DesktopTargetSchema = z
     message: 'Provide "objectId" or at least one of "automationId", "name", "controlType"',
   });
 
-function getDesktopClient(ctx: ExecutionContext): DesktopSidecarClient {
-  const client = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopSidecarClient | undefined;
+function getDesktopClient(ctx: ExecutionContext): DesktopAgentBridge {
+  const client = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopAgentBridge | undefined;
   if (!client) {
     throw new Error(
-      'No active desktop session. Call "launchWindowsApp" or "attachWindowsApp" first.',
+      'No active desktop session. Call "launchWindowsApp" / "launchDesktopApp" or "attachWindowsApp" first.',
     );
   }
   return client;
 }
 
-function ensureDesktopClient(ctx: ExecutionContext): DesktopSidecarClient {
-  const existing = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopSidecarClient | undefined;
+function ensureDesktopClient(ctx: ExecutionContext): DesktopAgentBridge {
+  const existing = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopAgentBridge | undefined;
   if (existing) return existing;
-  const client = new DesktopSidecarClient();
+  const client = createDesktopAgent();
   client.start();
   ctx.services.set(DESKTOP_SESSION_KEY, client);
   ctx.cleanupHooks.push(async () => {
@@ -173,15 +177,56 @@ export const desktopKeywords: Array<KeywordDefinition<unknown>> = [
   defineKeyword({
     name: 'closeWindowsApp',
     category: 'action',
-    description: 'Close the active Windows desktop application and sidecar',
+    description: 'Close the active desktop application and platform agent',
     argsSchema: z.object({}),
     execute: async (ctx) => {
-      const client = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopSidecarClient | undefined;
+      const client = ctx.services.get(DESKTOP_SESSION_KEY) as DesktopAgentBridge | undefined;
       if (client) {
         ctx.services.delete(DESKTOP_SESSION_KEY);
         await client.stop();
       }
-      return { status: 'passed', message: 'Closed Windows app' };
+      return { status: 'passed', message: 'Closed desktop app' };
+    },
+  }),
+
+  defineKeyword({
+    name: 'launchDesktopApp',
+    category: 'action',
+    description: 'Launch a native desktop app (Windows UIA, macOS Accessibility, Linux AT-SPI2)',
+    argsSchema: z.object({
+      appPath: z.string().min(1),
+      arguments: z.string().optional(),
+      windowTitleContains: z.string().optional(),
+      timeoutMs: z.coerce.number().int().positive().default(10000),
+    }),
+    execute: async (ctx, args) => {
+      const client = ensureDesktopClient(ctx);
+      const win = await client.send<DesktopUiNode>('launch', args, args.timeoutMs + 3000);
+      return {
+        status: 'passed',
+        message: `Launched "${win.name}" on ${client.platform} (PID ${win.pid})`,
+        data: win,
+      };
+    },
+  }),
+
+  defineKeyword({
+    name: 'attachDesktopApp',
+    category: 'action',
+    description: 'Attach to a running native desktop app (Windows/macOS/Linux)',
+    argsSchema: z.object({
+      windowTitleContains: z.string().optional(),
+      pid: z.coerce.number().int().positive().optional(),
+      timeoutMs: z.coerce.number().int().positive().default(5000),
+    }),
+    execute: async (ctx, args) => {
+      const client = ensureDesktopClient(ctx);
+      const win = await client.send<DesktopUiNode>('attach', args, args.timeoutMs + 3000);
+      return {
+        status: 'passed',
+        message: `Attached to "${win.name}" on ${client.platform} (PID ${win.pid})`,
+        data: win,
+      };
     },
   }),
 ];

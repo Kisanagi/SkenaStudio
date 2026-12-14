@@ -27,6 +27,8 @@ export interface OpenTab {
   name: string;
   content: string;
   isDirty: boolean;
+  undoStack: string[];
+  redoStack: string[];
 }
 
 export interface StepStatusItem {
@@ -101,6 +103,11 @@ interface IdeState {
   showAiModal: boolean;
   showMobileModal: boolean;
   showDesktopModal: boolean;
+  showSearchModal: boolean;
+  showAnalyticsModal: boolean;
+  showPluginsModal: boolean;
+  searchInitialQuery: string;
+  searchMode: 'search' | 'usages';
   recorderModalMode: 'record' | 'spy' | null;
   statusMessage: string | null;
 
@@ -111,14 +118,28 @@ interface IdeState {
   refreshProject: () => Promise<void>;
   openFile: (relPath: string) => Promise<void>;
   updateTabContent: (relPath: string, content: string) => void;
+  undoTab: (relPath: string) => void;
+  redoTab: (relPath: string) => void;
   saveTab: (relPath: string) => Promise<void>;
   saveAllTabs: () => Promise<void>;
   closeTab: (relPath: string) => void;
   createItem: (
-    kind: 'testCase' | 'object' | 'api' | 'suite' | 'profile',
+    kind:
+      | 'testCase'
+      | 'object'
+      | 'api'
+      | 'suite'
+      | 'collection'
+      | 'profile'
+      | 'keyword'
+      | 'listener'
+      | 'dataFile',
     name: string,
   ) => Promise<void>;
   deleteFile: (relPath: string) => Promise<void>;
+  renameFile: (relPath: string, newName: string) => Promise<void>;
+  duplicateFile: (relPath: string) => Promise<void>;
+  createFolder: (parentRelPath: string, folderName: string) => Promise<void>;
   deleteAllReports: () => Promise<void>;
   openReportHtml: (relPath: string) => Promise<void>;
   openActiveReportExternal: () => Promise<void>;
@@ -139,6 +160,10 @@ interface IdeState {
   setShowAiModal: (show: boolean) => void;
   setShowMobileModal: (show: boolean) => void;
   setShowDesktopModal: (show: boolean) => void;
+  setShowSearchModal: (show: boolean) => void;
+  setShowAnalyticsModal: (show: boolean) => void;
+  setShowPluginsModal: (show: boolean) => void;
+  openSearchModal: (initialQuery?: string, mode?: 'search' | 'usages') => void;
   setRecorderModalMode: (mode: 'record' | 'spy' | null) => void;
   acceptHealing: (suggestion: HealedSuggestion) => Promise<void>;
   rejectHealing: (id: string) => void;
@@ -163,6 +188,22 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     aiProvider: 'ollama',
     aiBaseUrl: 'http://127.0.0.1:11434/v1',
     aiModel: 'qwen2.5-coder:7b',
+    gridEnabled: false,
+    gridProvider: 'playwright-grid',
+    gridWsEndpoint: '',
+    gridUsername: '',
+    notifyEnabled: false,
+    notifyChannel: 'slack',
+    notifyWebhookUrl: '',
+    notifyOnlyOnFailure: false,
+    notifyEmailFrom: '',
+    notifyEmailTo: '',
+    trackerEnabled: false,
+    trackerProvider: 'jira',
+    trackerBaseUrl: '',
+    trackerUsername: '',
+    trackerProjectKey: '',
+    trackerTestRailRunId: '',
   },
   project: null,
   reports: [],
@@ -192,6 +233,11 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   showAiModal: false,
   showMobileModal: false,
   showDesktopModal: false,
+  showSearchModal: false,
+  showAnalyticsModal: false,
+  showPluginsModal: false,
+  searchInitialQuery: '',
+  searchMode: 'search',
   recorderModalMode: null,
   statusMessage: null,
 
@@ -283,9 +329,10 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         state.activeTabPath && existingFiles.has(state.activeTabPath)
           ? state.activeTabPath
           : (nextTabs[nextTabs.length - 1]?.relPath ?? null);
-      const nextSuite = res.project.testSuites.includes(state.selectedSuite)
+      const allRunnableSuites = [...res.project.testSuites, ...res.project.testSuiteCollections];
+      const nextSuite = allRunnableSuites.includes(state.selectedSuite)
         ? state.selectedSuite
-        : (res.project.testSuites[0] ?? '');
+        : (allRunnableSuites[0] ?? '');
       const reportStillExists =
         state.activeReportRelPath !== null &&
         reports.some((r) => r.relPath === state.activeReportRelPath);
@@ -315,24 +362,73 @@ export const useIdeStore = create<IdeState>((set, get) => ({
       return;
     }
 
+    const name = relPath.split('/').pop() ?? relPath;
+    // Binary Excel spreadsheets are previewed via readTestData IPC, never loaded as UTF-8 text.
+    if (/\.xlsx$/i.test(relPath)) {
+      set((state) => ({
+        openTabs: [
+          ...state.openTabs,
+          { relPath, name, content: '', isDirty: false, undoStack: [], redoStack: [] },
+        ],
+        activeTabPath: relPath,
+      }));
+      return;
+    }
+
     const res = await api.readFile({ projectDir: project.rootDir, relPath });
     if (!res.ok) {
       set({ statusMessage: `Failed to open ${relPath}: ${res.error}` });
       return;
     }
 
-    const name = relPath.split('/').pop() ?? relPath;
     set((state) => ({
-      openTabs: [...state.openTabs, { relPath, name, content: res.data ?? '', isDirty: false }],
+      openTabs: [
+        ...state.openTabs,
+        { relPath, name, content: res.data ?? '', isDirty: false, undoStack: [], redoStack: [] },
+      ],
       activeTabPath: relPath,
     }));
   },
 
   updateTabContent: (relPath, content) => {
     set((state) => ({
-      openTabs: state.openTabs.map((tab) =>
-        tab.relPath === relPath ? { ...tab, content, isDirty: true } : tab,
-      ),
+      openTabs: state.openTabs.map((tab) => {
+        if (tab.relPath !== relPath || tab.content === content) return tab;
+        const undoStack = [...tab.undoStack, tab.content].slice(-100);
+        return { ...tab, content, isDirty: true, undoStack, redoStack: [] };
+      }),
+    }));
+  },
+
+  undoTab: (relPath) => {
+    set((state) => ({
+      openTabs: state.openTabs.map((tab) => {
+        if (tab.relPath !== relPath || tab.undoStack.length === 0) return tab;
+        const prev = tab.undoStack[tab.undoStack.length - 1]!;
+        return {
+          ...tab,
+          content: prev,
+          isDirty: true,
+          undoStack: tab.undoStack.slice(0, -1),
+          redoStack: [...tab.redoStack, tab.content].slice(-100),
+        };
+      }),
+    }));
+  },
+
+  redoTab: (relPath) => {
+    set((state) => ({
+      openTabs: state.openTabs.map((tab) => {
+        if (tab.relPath !== relPath || tab.redoStack.length === 0) return tab;
+        const next = tab.redoStack[tab.redoStack.length - 1]!;
+        return {
+          ...tab,
+          content: next,
+          isDirty: true,
+          undoStack: [...tab.undoStack, tab.content].slice(-100),
+          redoStack: tab.redoStack.slice(0, -1),
+        };
+      }),
     }));
   },
 
@@ -340,7 +436,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     const api = window.skena;
     const project = get().project;
     const tab = get().openTabs.find((t) => t.relPath === relPath);
-    if (!api || !project || !tab) return;
+    if (!api || !project || !tab || /\.xlsx$/i.test(tab.relPath)) return;
 
     const res = await api.writeFile({
       projectDir: project.rootDir,
@@ -383,10 +479,77 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     const res = await api.createItem({ projectDir: project.rootDir, kind, name: name.trim() });
     if (res.ok && res.data) {
       await get().refreshProject();
-      if (kind === 'suite') {
+      if (kind === 'suite' || kind === 'collection') {
         set({ selectedSuite: res.data });
       }
       await get().openFile(res.data);
+    }
+  },
+
+  renameFile: async (relPath, newName) => {
+    const api = window.skena;
+    const project = get().project;
+    if (!api || !project || !newName.trim()) return;
+    const res = await api.renameFile({
+      projectDir: project.rootDir,
+      relPath,
+      newName: newName.trim(),
+    });
+    if (res.ok && res.data) {
+      const oldNorm = relPath.replace(/\\/g, '/');
+      const nextRel = res.data.replace(/\\/g, '/');
+      const remapPath = (p: string): string => {
+        if (p === oldNorm) return nextRel;
+        if (p.startsWith(`${oldNorm}/`)) return `${nextRel}${p.slice(oldNorm.length)}`;
+        return p;
+      };
+      set((state) => ({
+        openTabs: state.openTabs.map((tab) => {
+          const updatedPath = remapPath(tab.relPath);
+          if (updatedPath === tab.relPath) return tab;
+          return {
+            ...tab,
+            relPath: updatedPath,
+            name: updatedPath.split('/').pop() ?? updatedPath,
+          };
+        }),
+        activeTabPath: state.activeTabPath ? remapPath(state.activeTabPath) : null,
+        statusMessage: `Renamed → ${nextRel}`,
+      }));
+      await get().refreshProject();
+    } else if (!res.ok) {
+      set({ statusMessage: `Gagal rename: ${res.error}` });
+    }
+  },
+
+  duplicateFile: async (relPath) => {
+    const api = window.skena;
+    const project = get().project;
+    if (!api || !project) return;
+    const res = await api.duplicateFile({ projectDir: project.rootDir, relPath });
+    if (res.ok && res.data) {
+      await get().refreshProject();
+      await get().openFile(res.data);
+      set({ statusMessage: `Duplicated → ${res.data}` });
+    } else if (!res.ok) {
+      set({ statusMessage: `Gagal duplikasi: ${res.error}` });
+    }
+  },
+
+  createFolder: async (parentRelPath, folderName) => {
+    const api = window.skena;
+    const project = get().project;
+    if (!api || !project || !folderName.trim()) return;
+    const res = await api.createFolder({
+      projectDir: project.rootDir,
+      parentRelPath,
+      folderName: folderName.trim(),
+    });
+    if (res.ok) {
+      set({ statusMessage: `Folder dibuat: ${res.data ?? folderName}` });
+      await get().refreshProject();
+    } else {
+      set({ statusMessage: `Gagal membuat folder: ${res.error}` });
     }
   },
 
@@ -524,6 +687,11 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   setShowAiModal: (showAiModal) => set({ showAiModal }),
   setShowMobileModal: (showMobileModal) => set({ showMobileModal }),
   setShowDesktopModal: (showDesktopModal) => set({ showDesktopModal }),
+  setShowSearchModal: (showSearchModal) => set({ showSearchModal }),
+  setShowAnalyticsModal: (showAnalyticsModal) => set({ showAnalyticsModal }),
+  setShowPluginsModal: (showPluginsModal) => set({ showPluginsModal }),
+  openSearchModal: (initialQuery = '', mode = 'search') =>
+    set({ showSearchModal: true, searchInitialQuery: initialQuery, searchMode: mode }),
   setRecorderModalMode: (recorderModalMode) => set({ recorderModalMode }),
 
   acceptHealing: async (suggestion) => {

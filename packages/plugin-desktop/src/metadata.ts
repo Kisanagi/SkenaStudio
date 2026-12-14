@@ -45,7 +45,20 @@ export const desktopKeywordMetadata: DesktopKeywordMeta[] = [
   {
     name: 'closeWindowsApp',
     category: 'action',
-    description: 'Close the active Windows desktop application and sidecar',
+    description: 'Close the active desktop application and platform agent',
     argNames: [],
+  },
+  {
+    name: 'launchDesktopApp',
+    category: 'action',
+    description:
+      'Launch a native desktop app across Windows (UIA), macOS (AX), and Linux (AT-SPI2)',
+    argNames: ['appPath', 'arguments', 'windowTitleContains', 'timeoutMs'],
+  },
+  {
+    name: 'attachDesktopApp',
+    category: 'action',
+    description: 'Attach to an already running desktop app across Windows, macOS, and Linux',
+    argNames: ['windowTitleContains', 'pid', 'timeoutMs'],
   },
 ];

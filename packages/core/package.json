@@ -16,6 +16,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./control-flow": {
+      "types": "./dist/control-flow-metadata.d.ts",
+      "import": "./dist/control-flow-metadata.js"
+    },
+    "./script-codec": {
+      "types": "./dist/script-codec.d.ts",
+      "import": "./dist/script-codec.js"
+    },
     "./validator": {
       "types": "./dist/validator.d.ts",
       "import": "./dist/validator.js"
@@ -30,6 +38,7 @@
     "@skena/schema": "workspace:*",
     "csv-parse": "^5.6.0",
     "exceljs": "^4.4.0",
+    "sucrase": "^3.35.1",
     "zod": "^3.24.2"
   },
   "devDependencies": {

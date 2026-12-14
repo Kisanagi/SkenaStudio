@@ -29,11 +29,15 @@
   "dependencies": {
     "@skena/core": "workspace:*",
     "@skena/schema": "workspace:*",
+    "pixelmatch": "^8.0.0",
     "playwright-core": "^1.50.1",
+    "pngjs": "^7.0.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/node": "^22.10.7"
+    "@types/node": "^22.10.7",
+    "@types/pixelmatch": "^7.1.0",
+    "@types/pngjs": "^6.0.5"
   },
   "homepage": "https://github.com/Kisanagi/SkenaStudio#readme",
   "repository": {

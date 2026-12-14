@@ -3,7 +3,9 @@ import { actionKeywords } from './keywords/actions.js';
 import { navigationKeywords } from './keywords/navigation.js';
 import { utilityKeywords } from './keywords/utility.js';
 import { verificationKeywords } from './keywords/verification.js';
+import { visualAndNetworkKeywords } from './keywords/visual-network.js';
 
+export * from './grid.js';
 export * from './session.js';
 
 export const webKeywords: Array<KeywordDefinition<unknown>> = [
@@ -11,6 +13,7 @@ export const webKeywords: Array<KeywordDefinition<unknown>> = [
   ...actionKeywords,
   ...verificationKeywords,
   ...utilityKeywords,
+  ...visualAndNetworkKeywords,
 ];
 
 export function registerWebPlugin(registry: KeywordRegistry): void {

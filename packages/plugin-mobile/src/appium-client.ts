@@ -8,7 +8,12 @@ export interface AppiumCapabilities {
   app?: string;
   appPackage?: string;
   appActivity?: string;
+  bundleId?: string;
+  platformVersion?: string;
   udid?: string;
+  xcodeOrgId?: string;
+  xcodeSigningId?: string;
+  wdaLocalPort?: number;
 }
 
 export type AppiumLocatorStrategy =
@@ -70,7 +75,12 @@ export class AppiumClient {
     if (caps.app) alwaysMatch['appium:app'] = caps.app;
     if (caps.appPackage) alwaysMatch['appium:appPackage'] = caps.appPackage;
     if (caps.appActivity) alwaysMatch['appium:appActivity'] = caps.appActivity;
+    if (caps.bundleId) alwaysMatch['appium:bundleId'] = caps.bundleId;
+    if (caps.platformVersion) alwaysMatch['appium:platformVersion'] = caps.platformVersion;
     if (caps.udid) alwaysMatch['appium:udid'] = caps.udid;
+    if (caps.xcodeOrgId) alwaysMatch['appium:xcodeOrgId'] = caps.xcodeOrgId;
+    if (caps.xcodeSigningId) alwaysMatch['appium:xcodeSigningId'] = caps.xcodeSigningId;
+    if (caps.wdaLocalPort) alwaysMatch['appium:wdaLocalPort'] = caps.wdaLocalPort;
 
     const val = await this.request<{ sessionId?: string }>('POST', '/session', {
       capabilities: { alwaysMatch },

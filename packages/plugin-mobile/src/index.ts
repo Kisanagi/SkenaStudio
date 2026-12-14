@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   defineKeyword,
   resolveTestObject,
@@ -104,7 +104,11 @@ export const mobileKeywords: Array<KeywordDefinition<unknown>> = [
       app: z.string().optional(),
       appPackage: z.string().optional(),
       appActivity: z.string().optional(),
+      bundleId: z.string().optional(),
+      platformVersion: z.string().optional(),
       udid: z.string().optional(),
+      xcodeOrgId: z.string().optional(),
+      xcodeSigningId: z.string().optional(),
     }),
     execute: async (ctx, args) => {
       const client = new AppiumClient(args.serverUrl);
@@ -115,7 +119,11 @@ export const mobileKeywords: Array<KeywordDefinition<unknown>> = [
         app: args.app,
         appPackage: args.appPackage,
         appActivity: args.appActivity,
+        bundleId: args.bundleId,
+        platformVersion: args.platformVersion,
         udid: args.udid,
+        xcodeOrgId: args.xcodeOrgId,
+        xcodeSigningId: args.xcodeSigningId,
       });
       ctx.services.set(MOBILE_SESSION_KEY, client);
       ctx.captureScreenshot = async (filePath) => {
@@ -234,14 +242,17 @@ export const mobileKeywords: Array<KeywordDefinition<unknown>> = [
     category: 'utility',
     description: 'Capture screenshot of the mobile device screen',
     argsSchema: z.object({
-      fileName: z.string().min(1).default(`mobile_${Date.now()}.png`),
+      fileName: z.string().min(1).optional(),
     }),
     execute: async (ctx, args) => {
       const client = getMobileClient(ctx);
       const b64 = await client.takeScreenshotBase64();
       const dir = join(ctx.reportDir, 'screenshots');
       await mkdir(dir, { recursive: true });
-      const filePath = join(dir, args.fileName);
+      const safeBase = basename((args.fileName ?? '').trim()).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const fileName =
+        safeBase && safeBase !== '.' && safeBase !== '..' ? safeBase : `mobile_${Date.now()}.png`;
+      const filePath = join(dir, fileName);
       await writeFile(filePath, Buffer.from(b64, 'base64'));
       return { status: 'passed', message: `Saved mobile screenshot to ${filePath}` };
     },

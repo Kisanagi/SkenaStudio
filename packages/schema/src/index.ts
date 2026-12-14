@@ -11,6 +11,7 @@ export const ProjectConfigSchema = z.object({
   defaultBrowser: BrowserTypeSchema.default('chromium'),
   timeoutMs: z.number().int().positive().default(30000),
   retryCount: z.number().int().min(0).default(0),
+  plugins: z.array(z.string()).optional(),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
@@ -42,15 +43,46 @@ export const TestObjectSchema = z.object({
 });
 export type TestObject = z.infer<typeof TestObjectSchema>;
 
-export const TestStepSchema = z.object({
-  id: z.string().min(1),
-  keyword: z.string().min(1),
-  args: z.record(z.unknown()).default({}),
-  description: z.string().optional(),
-  enabled: z.boolean().default(true),
-  continueOnFailure: z.boolean().default(false),
-});
-export type TestStep = z.infer<typeof TestStepSchema>;
+export interface TestStep {
+  id: string;
+  keyword: string;
+  args: Record<string, unknown>;
+  description?: string;
+  enabled: boolean;
+  continueOnFailure: boolean;
+  steps?: TestStep[];
+  elseSteps?: TestStep[];
+  catchSteps?: TestStep[];
+  finallySteps?: TestStep[];
+}
+
+export interface TestStepInput {
+  id: string;
+  keyword: string;
+  args?: Record<string, unknown>;
+  description?: string;
+  enabled?: boolean;
+  continueOnFailure?: boolean;
+  steps?: TestStepInput[];
+  elseSteps?: TestStepInput[];
+  catchSteps?: TestStepInput[];
+  finallySteps?: TestStepInput[];
+}
+
+export const TestStepSchema: z.ZodType<TestStep, z.ZodTypeDef, TestStepInput> = z.lazy(() =>
+  z.object({
+    id: z.string().min(1),
+    keyword: z.string().min(1),
+    args: z.record(z.unknown()).default({}),
+    description: z.string().optional(),
+    enabled: z.boolean().default(true),
+    continueOnFailure: z.boolean().default(false),
+    steps: z.array(TestStepSchema).optional(),
+    elseSteps: z.array(TestStepSchema).optional(),
+    catchSteps: z.array(TestStepSchema).optional(),
+    finallySteps: z.array(TestStepSchema).optional(),
+  }),
+);
 
 export const TestCaseModeSchema = z.enum(['manual', 'script']);
 export type TestCaseMode = z.infer<typeof TestCaseModeSchema>;
@@ -62,6 +94,7 @@ export const TestCaseSchema = z.object({
   tags: z.array(z.string()).default([]),
   mode: TestCaseModeSchema.default('manual'),
   steps: z.array(TestStepSchema).default([]),
+  script: z.string().optional(),
   scriptPath: z.string().optional(),
 });
 export type TestCase = z.infer<typeof TestCaseSchema>;
@@ -87,6 +120,24 @@ export const TestSuiteSchema = z.object({
   dataBindings: z.array(DataBindingSchema).default([]),
 });
 export type TestSuite = z.infer<typeof TestSuiteSchema>;
+
+export const TestSuiteCollectionEntrySchema = z.object({
+  suiteRef: z.string().min(1),
+  browser: BrowserTypeSchema.default('chromium'),
+  profile: z.string().min(1).default('default'),
+  enabled: z.boolean().default(true),
+});
+export type TestSuiteCollectionEntry = z.infer<typeof TestSuiteCollectionEntrySchema>;
+
+export const TestSuiteCollectionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  executionMode: z.enum(['sequential', 'parallel']).default('sequential'),
+  maxConcurrency: z.number().int().min(1).default(2),
+  entries: z.array(TestSuiteCollectionEntrySchema).min(1),
+});
+export type TestSuiteCollection = z.infer<typeof TestSuiteCollectionSchema>;
 
 export const HttpMethodSchema = z.enum([
   'GET',

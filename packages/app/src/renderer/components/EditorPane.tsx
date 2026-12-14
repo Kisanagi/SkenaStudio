@@ -1,11 +1,13 @@
 import Editor from '@monaco-editor/react';
-import { Check, Save, Trash2, X } from 'lucide-react';
+import { Check, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useIdeStore } from '../store/useIdeStore.js';
 import { ApiRequestEditor } from './editors/ApiRequestEditor.js';
 import { ObjectRepoEditor } from './editors/ObjectRepoEditor.js';
 import { ProfileEditor } from './editors/ProfileEditor.js';
 import { TestCaseEditor } from './editors/TestCaseEditor.js';
+import { TestDataViewer } from './editors/TestDataViewer.js';
+import { TestSuiteCollectionEditor } from './editors/TestSuiteCollectionEditor.js';
 import { TestSuiteEditor } from './editors/TestSuiteEditor.js';
 
 export function EditorPane() {
@@ -15,6 +17,8 @@ export function EditorPane() {
     settings,
     openFile,
     updateTabContent,
+    undoTab,
+    redoTab,
     saveTab,
     closeTab,
     deleteFile,
@@ -74,6 +78,26 @@ export function EditorPane() {
             flexShrink: 0,
           }}
         >
+          {activeTab && (
+            <>
+              <button
+                className="btn-icon"
+                title="Undo (Ctrl+Z)"
+                disabled={activeTab.undoStack.length === 0}
+                onClick={() => undoTab(activeTab.relPath)}
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                className="btn-icon"
+                title="Redo (Ctrl+Y)"
+                disabled={activeTab.redoStack.length === 0}
+                onClick={() => redoTab(activeTab.relPath)}
+              >
+                <Redo2 size={13} />
+              </button>
+            </>
+          )}
           {activeTab?.isDirty && (
             <button
               className="btn btn-primary"
@@ -145,8 +169,20 @@ export function EditorPane() {
             content={activeTab.content}
             onChange={(next) => updateTabContent(activeTab.relPath, next)}
           />
+        ) : activeTab.relPath.endsWith('.collection.json') ? (
+          <TestSuiteCollectionEditor
+            relPath={activeTab.relPath}
+            content={activeTab.content}
+            onChange={(next) => updateTabContent(activeTab.relPath, next)}
+          />
         ) : activeTab.relPath.startsWith('Profiles/') && activeTab.relPath.endsWith('.json') ? (
           <ProfileEditor
+            content={activeTab.content}
+            onChange={(next) => updateTabContent(activeTab.relPath, next)}
+          />
+        ) : /\.(csv|xlsx)$/i.test(activeTab.relPath) ? (
+          <TestDataViewer
+            relPath={activeTab.relPath}
             content={activeTab.content}
             onChange={(next) => updateTabContent(activeTab.relPath, next)}
           />

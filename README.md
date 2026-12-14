@@ -5,7 +5,7 @@
 <h1 align="center">Skena</h1>
 
 <p align="center">
-  <strong>All-in-one Test Automation IDE &amp; CLI untuk Web, API, Mobile, dan Windows Desktop</strong><br />
+  <strong>All-in-one Test Automation IDE &amp; CLI untuk Web, API, Database, Mobile (Android/iOS), dan Desktop (Windows/macOS/Linux)</strong><br />
   Dibangun 100% dalam strict TypeScript di atas Electron, React, Monaco Editor, dan Playwright — ringan, local-first, dan ramah Git.
 </p>
 
@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Electron-34-47848F?logo=electron&logoColor=white" alt="Electron" />
   <img src="https://img.shields.io/badge/Playwright-Multi--Browser-2EAD33?logo=playwright&logoColor=white" alt="Playwright" />
-  <img src="https://img.shields.io/badge/Keywords-49%20Built--in-12B76A" alt="49 Keywords" />
+  <img src="https://img.shields.io/badge/Keywords-69%20Built--in-12B76A" alt="69 Keywords" />
   <img src="https://img.shields.io/badge/Node-%3E%3D20-339933?logo=node.js&logoColor=white" alt="Node >=20" />
   <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" />
 </p>
@@ -51,17 +51,19 @@ Banyak tim QA membutuhkan studio otomasi terpadu yang mudah dipakai oleh QA manu
 
 ## Fitur Utama
 
-| Modul                                                   | Kapabilitas                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web Testing** (`@skena/plugin-web`)                   | 27 keyword Playwright (navigasi, klik, input, select, upload, iframe, tab, dialog, verifikasi, wait, JS eval), multi-browser (`chromium`, `firefox`, `webkit`), screenshot gagal otomatis, **Playwright Trace (`.zip`)**, **Video (`.webm`)**, dan **Runtime Self-Healing** selector.                                                                           |
-| **Web Recorder & Spy** (`@skena/recorder`)              | Rekam interaksi browser nyata (klik, ketik, dropdown, checkbox, iframe, tab baru) menjadi Test Object multi-selector berskor + langkah Test Case; bisa diedit sebelum disimpan. Mode **Spy** untuk sorot dan simpan selector elemen secara instan.                                                                                                              |
-| **API Testing** (`@skena/plugin-api`)                   | Pengujian REST & SOAP/XML, autentikasi (`Bearer`, `Basic`, `API Key`), 6 keyword assertion (`verifyStatusCode`, `verifyJsonPath`, `verifySchema` via Ajv, `verifyXmlPath`, `verifyCheckpoint`), serta editor Request & Response Viewer ala Postman di dalam IDE.                                                                                                |
-| **Data-Driven & Paralel** (`@skena/core`)               | Binding data **CSV** dan **Excel (`.xlsx`)** per iterasi test, dukungan profil variabel (`${baseUrl}`, `GlobalVariable`), **Checkpoint** snapshot diff, dan eksekusi paralel multi-worker (`--workers N`).                                                                                                                                                      |
-| **Mobile Testing** (`@skena/plugin-mobile`)             | Klien Appium 2.x W3C dengan 9 keyword (launch, tap, setText, swipe, wait, verify, screenshot), Device/Emulator Manager (`adb`), dan **Mobile XML Inspector / Spy**.                                                                                                                                                                                             |
-| **Windows Desktop** (`@skena/plugin-desktop`)           | Sidecar native **.NET Framework 4.8 + Microsoft UI Automation** (`SkenaDesktopAgent.exe`), 7 keyword (launch/attach, click, setText, getText, wait, verify), inspektor pohon UIA, dan perekam fokus live.                                                                                                                                                       |
-| **AI Test Generator**                                   | Bangkitkan Test Case dari deskripsi bahasa alami (Indonesia/Inggris) memakai **Ollama lokal** (auto-deteksi model + panduan 3B/7B/14B) atau API Key sendiri (OpenAI, Gemini, Anthropic, Custom OpenAI-compatible).                                                                                                                                              |
-| **IDE Desktop** (`@skena/app`)                          | Dual mode (**Manual Mode** tabel + **Script Mode** Monaco Editor offline dengan autocomplete keyword), Explorer + file watcher + hapus aman, Self-Healing Suggestions (Terima/Tolak), Git UI (status, stage, unstage, diff, commit), menu bar native lengkap, tema **Dark/Light**, bahasa **ID/EN**, dan instalasi browser Playwright langsung dari Pengaturan. |
-| **Pelaporan & CI/CD** (`@skena/reporter`, `@skena/cli`) | Laporan otomatis dalam format **HTML** (dilengkapi tautan screenshot, trace, video, dan tabel self-healing), **JSON**, dan **JUnit XML**. Siap pakai dengan template GitHub Actions, GitLab CI, Jenkins, dan `Dockerfile.cli`.                                                                                                                                  |
+| Modul                                                    | Kapabilitas                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web Testing** (`@skena/plugin-web`)                    | 32 keyword Playwright (navigasi, aksi, verifikasi, wait, iframe, tab, dialog, **Visual Regression** `verifyVisualSnapshot`, **Network Mocking & Interception** `mockNetwork`/`waitForNetworkRequest`), multi-browser, **Trace (`.zip`)**, **Video (`.webm`)**, **HAR (`.har`)**, **Runtime Self-Healing**, dan **Cloud Browser Grid** (BrowserStack, Sauce Labs, LambdaTest, Playwright Grid, CDP).           |
+| **Web Recorder & Spy** (`@skena/recorder`)               | Rekam interaksi browser nyata menjadi Test Object multi-selector berskor + langkah Test Case; bisa diedit sebelum disimpan. Mode **Spy** untuk sorot dan simpan selector elemen secara instan.                                                                                                                                                                                                                |
+| **API Testing** (`@skena/plugin-api`)                    | Pengujian REST & SOAP/XML, autentikasi (`Bearer`, `Basic`, `API Key`), 8 keyword (`verifyStatusCode`, `verifyJsonPath`, `verifySchema`, `verifyXmlPath`, `verifyCheckpoint`, **API Chaining** `extractJsonPath`/`extractHeader`), sensor rahasia otomatis (**Secret Masking**), serta editor Request & Response Viewer di IDE.                                                                                |
+| **Database Testing** (`@skena/plugin-db`)                | 5 keyword SQL (`dbConnect`, `dbQuery`, `dbVerifyRowCount`, `dbVerifyCellValue`, `dbDisconnect`) dengan dukungan **SQLite (WASM zero-setup)**, **PostgreSQL**, **MySQL**, dan **SQL Server**.                                                                                                                                                                                                                  |
+| **Kontrol Alur, Debugger & Script Asli** (`@skena/core`) | **Run Single Case**, **Run from Step X**, **Run Selected Steps**, **Breakpoint & Step-by-Step Debugger** (`Pause`, `Continue`, `Step Over`, **Variable Watch**), **Static Pre-flight Validator**, kontrol alur (`if/else`, `for`, `while`, `try/catch/finally`, `callTestCase`), **Custom Keywords (`Keywords/*.ts`)**, **Test Listeners (`Listeners/*.ts`)**, dan **Bi-directional TypeScript Script Mode**. |
+| **Data-Driven & Collections** (`@skena/core`)            | **Test Data Viewer (CSV/Excel)** + **Visual Data Binding** di `TestSuiteEditor`, profil variabel, **Checkpoint**, eksekusi paralel (`--workers N`), dan **Test Suite Collection (`.collection.json`)** lintas browser & profil.                                                                                                                                                                               |
+| **Mobile Testing** (`@skena/plugin-mobile`)              | Klien Appium 2.x W3C (Android UiAutomator2 & **iOS XCUITest**), 9 keyword, Device/Simulator Manager (`adb` & `xcrun simctl`), XML Inspector, dan **Mobile Action Recorder → 1-klik simpan ke Test Case**.                                                                                                                                                                                                     |
+| **Desktop Lintas OS** (`@skena/plugin-desktop`)          | 9 keyword dengan agen **Windows UI Automation (`.NET 4.8`)**, **macOS Accessibility (JXA)**, dan **Linux AT-SPI2 (Python3)**, plus **Desktop Recorder → 1-klik simpan ke `.tc.json` & `.obj.json`**.                                                                                                                                                                                                          |
+| **AI Test Generator**                                    | Bangkitkan Test Case dari deskripsi bahasa alami memakai **Ollama lokal** atau API Key sendiri (OpenAI, Gemini, Anthropic, Custom) terenkripsi di OS Keychain (`safeStorage`).                                                                                                                                                                                                                                |
+| **IDE Desktop & Enterprise** (`@skena/app`)              | Drag-and-drop step & Object, Explorer Context Menu (Rename/Duplicate/Subfolder/Find Usages), **Global Search (`Ctrl+Shift+F`)**, **Undo/Redo**, **Analytics & Flaky Test Dashboard**, **Jira/TestRail/Xray/Azure DevOps**, notifikasi otomatis **Slack/Teams/Discord/Email**, serta **Plugin SDK & Marketplace** ([docs/plugin-sdk.md](docs/plugin-sdk.md)).                                                  |
+| **Pelaporan & CI/CD** (`@skena/reporter`, `@skena/cli`)  | Laporan otomatis **HTML** (screenshot, trace, video, HAR, tabel self-healing & visual diff), **JSON**, dan **JUnit XML**. Siap pakai dengan GitHub Actions, GitLab CI, Jenkins, dan `Dockerfile.cli`.                                                                                                                                                                                                         |
 
 ---
 
@@ -70,8 +72,8 @@ Banyak tim QA membutuhkan studio otomasi terpadu yang mudah dipakai oleh QA manu
 ### 1. Untuk Pengguna Desktop (Tanpa Coding)
 
 1. Unduh installer atau versi portable dari halaman **GitHub Releases**:
-   - **Installer Windows:** `Skena Setup 0.1.0.exe`
-   - **Portable Windows (langsung jalan tanpa instal):** `Skena 0.1.0.exe`
+   - **Installer Windows:** `Skena Setup 0.2.0.exe`
+   - **Portable Windows (langsung jalan tanpa instal):** `Skena 0.2.0.exe`
 2. Buka aplikasi **Skena** → pilih **Buat Proyek Baru** atau buka proyek contoh di `examples/demo-project`.
 3. _(Sekali saja)_ Klik ikon **⚙️ Pengaturan** → klik **Unduh Chromium** agar browser otomatisasi terpasang.
 4. Klik **Rekam** (`Ctrl+Shift+R`), lakukan aksi di situs target, klik **Stop** → **Simpan ke Proyek**.
@@ -102,19 +104,22 @@ skena run "Test Suites/smoke.suite.json" `
 
 Opsi utama `skena run`:
 
-| Flag                       | Fungsi                                                              |
-| -------------------------- | ------------------------------------------------------------------- |
-| `-p, --project <dir>`      | Folder root proyek Skena (default: `.`)                             |
-| `-b, --browser <name>`     | Browser target: `chromium`, `firefox`, atau `webkit`                |
-| `--profile <name>`         | Profil lingkungan eksekusi (mis. `default`, `staging`, `prod`)      |
-| `--headed`                 | Jalankan browser dengan tampilan jendela terlihat                   |
-| `-w, --workers <n>`        | Jumlah worker paralel                                               |
-| `--trace` / `--video`      | Simpan Playwright Trace (`.zip`) dan Video (`.webm`) per Test Case  |
-| `-o, --report-dir <dir>`   | Folder keluaran laporan (`report.html`, `report.json`, `junit.xml`) |
-| `--var <key=value>`        | Timpa variabel profil saat runtime (bisa diulang)                   |
-| `--executable-path <path>` | Pakai binary browser kustom lokal                                   |
-| `--no-self-healing`        | Nonaktifkan pemulihan selector otomatis                             |
-| `--ndjson`                 | Streaming event eksekusi mentah dalam format NDJSON ke `stdout`     |
+| Flag                                 | Fungsi                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `-p, --project <dir>`                | Folder root proyek Skena (default: `.`)                                                      |
+| `-b, --browser <name>`               | Browser target: `chromium`, `firefox`, atau `webkit`                                         |
+| `--profile <name>`                   | Profil lingkungan eksekusi (mis. `default`, `staging`, `prod`)                               |
+| `--headed`                           | Jalankan browser dengan tampilan jendela terlihat                                            |
+| `-w, --workers <n>`                  | Jumlah worker paralel                                                                        |
+| `--trace` / `--video` / `--har`      | Simpan Playwright Trace (`.zip`), Video (`.webm`), dan HAR (`.har`) per Test Case            |
+| `--case` / `--from-step` / `--steps` | Jalankan satu Test Case saja, mulai dari step X, atau hanya step terpilih                    |
+| `--debug` / `--breakpoints`          | Jalankan interactive step-by-step debugger via NDJSON stdin/stdout                           |
+| `--grid-provider` / `--grid-url`     | Hubungkan browser ke Cloud Grid (BrowserStack, Sauce Labs, LambdaTest, Playwright Grid, CDP) |
+| `-o, --report-dir <dir>`             | Folder keluaran laporan (`report.html`, `report.json`, `junit.xml`)                          |
+| `--var <key=value>`                  | Timpa variabel profil saat runtime (bisa diulang)                                            |
+| `--executable-path <path>`           | Pakai binary browser kustom lokal                                                            |
+| `--no-self-healing`                  | Nonaktifkan pemulihan selector otomatis                                                      |
+| `--ndjson`                           | Streaming event eksekusi mentah dalam format NDJSON ke `stdout`                              |
 
 ---
 

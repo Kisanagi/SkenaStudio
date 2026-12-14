@@ -168,4 +168,34 @@ export const webKeywordMetadata: WebKeywordMeta[] = [
     description: 'Configure how the next browser dialog (alert/confirm/prompt) is handled',
     argNames: ['action', 'promptText'],
   },
+  {
+    name: 'verifyVisualSnapshot',
+    category: 'verification',
+    description: 'Compare page/element screenshot against baseline PNG in Visual Baselines/',
+    argNames: ['name', 'objectId', 'selector', 'fullPage', 'threshold', 'updateBaseline'],
+  },
+  {
+    name: 'mockNetwork',
+    category: 'utility',
+    description: 'Intercept matching browser network requests and fulfill with mock response',
+    argNames: ['urlPattern', 'status', 'body', 'contentType', 'headers'],
+  },
+  {
+    name: 'clearNetworkMocks',
+    category: 'utility',
+    description: 'Clear active network request mocks registered by mockNetwork',
+    argNames: ['urlPattern'],
+  },
+  {
+    name: 'waitForNetworkRequest',
+    category: 'verification',
+    description: 'Wait for a network response matching urlContains and optionally save it',
+    argNames: ['urlContains', 'method', 'status', 'timeoutMs', 'saveAs'],
+  },
+  {
+    name: 'getNetworkLog',
+    category: 'utility',
+    description: 'Save captured browser HTTP responses from this session into a variable',
+    argNames: ['urlContains', 'saveAs'],
+  },
 ];

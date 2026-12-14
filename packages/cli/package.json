@@ -36,6 +36,7 @@
   "dependencies": {
     "@skena/core": "workspace:*",
     "@skena/plugin-api": "workspace:*",
+    "@skena/plugin-db": "workspace:*",
     "@skena/plugin-desktop": "workspace:*",
     "@skena/plugin-mobile": "workspace:*",
     "@skena/plugin-web": "workspace:*",

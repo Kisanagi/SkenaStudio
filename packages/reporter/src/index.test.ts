@@ -55,10 +55,31 @@ describe('@skena/reporter', () => {
     );
   });
 
-  it('formats HTML report', () => {
-    const html = formatHtmlReport(sampleResult);
+  it('formats HTML report and escapes HTML in step messages and errors', () => {
+    const xssResult: SuiteRunResult = {
+      ...sampleResult,
+      cases: [
+        {
+          ...sampleResult.cases[1]!,
+          steps: [
+            {
+              stepId: 's1',
+              keyword: 'verifyText',
+              status: 'failed',
+              durationMs: 100,
+              message: '<b>unsafe</b>',
+              error: '<script>alert("xss")</script>',
+            },
+          ],
+        },
+      ],
+    };
+    const html = formatHtmlReport(xssResult);
     expect(html).toContain('Smoke Suite');
     expect(html).toContain('Login Bad Password');
     expect(html).toContain('FAILED');
+    expect(html).not.toContain('<script>alert("xss")</script>');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    expect(html).toContain('&lt;b&gt;unsafe&lt;/b&gt;');
   });
 });

@@ -51,6 +51,7 @@ mac:
 
 linux:
   icon: build/icon.png
+  executableName: skena
   maintainer: Skena Contributors <noreply@skena.dev>
   category: Development
   target:
@@ -60,3 +61,6 @@ linux:
     - target: deb
       arch:
         - x64
+
+deb:
+  packageName: skena

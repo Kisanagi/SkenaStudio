@@ -14,6 +14,15 @@ let baseUrl: string;
 beforeAll(async () => {
   server = createServer((req, res) => {
     const url = req.url ?? '/';
+    if (url === '/api/login') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'X-Session-Token': 'hdr-secret-abc',
+      });
+      res.end(JSON.stringify({ auth: { accessToken: 'secret-token' } }));
+      return;
+    }
+
     if (url.startsWith('/api/user/')) {
       const auth = req.headers.authorization;
       if (auth !== 'Bearer secret-token') {
@@ -249,6 +258,85 @@ describe('@skena/plugin-api + data-driven + checkpoint + parallel', () => {
       expect(xlsxRes.status).toBe('passed');
       expect(xlsxRes.cases).toHaveLength(1);
       expect(xlsxRes.cases[0]?.caseName).toContain('[row 1]');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('chains API requests with extractJsonPath & extractHeader and masks sensitive tokens', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'skena-api-chain-'));
+    try {
+      await Promise.all([
+        mkdir(join(dir, 'Profiles'), { recursive: true }),
+        mkdir(join(dir, 'Test Cases'), { recursive: true }),
+      ]);
+      await writeFile(
+        join(dir, 'project.json'),
+        JSON.stringify(ProjectConfigSchema.parse({ name: 'API Chain' })),
+      );
+      await writeFile(
+        join(dir, 'Profiles', 'default.json'),
+        JSON.stringify({ name: 'default', variables: { baseUrl } }),
+      );
+      await writeFile(
+        join(dir, 'Test Cases', 'chain.tc.json'),
+        JSON.stringify({
+          id: 'tc-chain',
+          name: 'Login then Fetch User',
+          steps: [
+            {
+              id: 'c1',
+              keyword: 'sendRequest',
+              args: { method: 'POST', url: '${baseUrl}/api/login' },
+            },
+            {
+              id: 'c2',
+              keyword: 'extractJsonPath',
+              args: { path: '$.auth.accessToken', saveAs: 'authToken' },
+            },
+            {
+              id: 'c3',
+              keyword: 'extractHeader',
+              args: { headerName: 'X-Session-Token', saveAs: 'sessionToken' },
+            },
+            {
+              id: 'c4',
+              keyword: 'sendRequest',
+              args: {
+                method: 'GET',
+                url: '${baseUrl}/api/user/ChainedUser',
+                headers: { Authorization: 'Bearer ${authToken}' },
+              },
+            },
+            { id: 'c5', keyword: 'verifyStatusCode', args: { expected: 200 } },
+            {
+              id: 'c6',
+              keyword: 'verifyJsonPath',
+              args: { path: '$.user.name', expected: 'ChainedUser' },
+            },
+          ],
+        }),
+      );
+
+      const { runSingleTestCase, EventBus } = await import('@skena/core');
+      const project = await loadProject(dir);
+      const registry = new KeywordRegistry();
+      registerApiPlugin(registry);
+
+      const events: string[] = [];
+      const bus = new EventBus();
+      bus.pipeNdjson((line) => events.push(line));
+
+      const res = await runSingleTestCase({
+        project,
+        caseRef: 'Test Cases/chain.tc.json',
+        registry,
+        eventBus: bus,
+      });
+      expect(res.status).toBe('passed');
+      const rawLog = events.join('\n');
+      expect(rawLog).not.toContain('secret-token');
+      expect(rawLog).not.toContain('hdr-secret-abc');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -14,6 +14,8 @@ async function appendLocalCrashLog(kind: string, detail: string): Promise<void> 
   }
 }
 
+const TELEMETRY_TIMEOUT_MS = 5000;
+
 async function sendOptInTelemetry(kind: string, message: string): Promise<void> {
   const endpoint = process.env['SKENA_TELEMETRY_ENDPOINT'];
   if (!endpoint) return;
@@ -31,6 +33,7 @@ async function sendOptInTelemetry(kind: string, message: string): Promise<void> 
         message: message.slice(0, 500),
         timestamp: new Date().toISOString(),
       }),
+      signal: AbortSignal.timeout(TELEMETRY_TIMEOUT_MS),
     });
   } catch {
     // Non-blocking opt-in telemetry.

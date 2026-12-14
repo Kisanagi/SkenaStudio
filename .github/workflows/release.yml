@@ -44,11 +44,18 @@ jobs:
         run: pnpm --filter @skena/plugin-desktop build:sidecar
 
       - name: Build & Package Desktop Installer
-        run: pnpm run ${{ matrix.script }}
+        shell: bash
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
+          RAW_CSC_LINK: ${{ secrets.CSC_LINK }}
+          RAW_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RAW_CSC_LINK" ]; then
+            export CSC_LINK="$RAW_CSC_LINK"
+            export CSC_KEY_PASSWORD="$RAW_CSC_KEY_PASSWORD"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          pnpm run ${{ matrix.script }}
 
       - name: Upload Installer Artifacts
         uses: actions/upload-artifact@v4
@@ -59,6 +66,8 @@ jobs:
             release/*.dmg
             release/*.AppImage
             release/*.deb
+            release/latest*.yml
+            release/*.blockmap
           if-no-files-found: warn
 
   publish-release:
@@ -79,7 +88,14 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          FILES=(dist-artifacts/*.exe dist-artifacts/*.dmg dist-artifacts/*.AppImage dist-artifacts/*.deb)
+          FILES=(
+            dist-artifacts/*.exe
+            dist-artifacts/*.dmg
+            dist-artifacts/*.AppImage
+            dist-artifacts/*.deb
+            dist-artifacts/latest*.yml
+            dist-artifacts/*.blockmap
+          )
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No installer binaries found to upload."
             exit 0

@@ -1,13 +1,14 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, join, relative, resolve } from 'node:path';
-import { loadProject } from '@skena/core';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { discoverCustomKeywordMetadata, loadProject, loadTestData } from '@skena/core';
 import {
   ApiRequestSchema,
   ProfileSchema,
   ProjectConfigSchema,
   TestCaseSchema,
   TestObjectSchema,
+  TestSuiteCollectionSchema,
   TestSuiteSchema,
   type TestObject,
   type TestStep,
@@ -19,6 +20,7 @@ import type {
   ReportEntry,
   SaveRecordingRequest,
   SaveSpiedObjectRequest,
+  SearchMatch,
   TreeNode,
 } from '../shared/ipc.js';
 import { slugify } from '../shared/slug.js';
@@ -27,7 +29,7 @@ const WATCH_DEBOUNCE_MS = 300;
 const HEALED_SELECTOR_SCORE = 0.99;
 const DEMOTED_SELECTOR_CAP = 0.85;
 
-function safeResolve(projectDir: string, relPath: string): string {
+export function safeResolve(projectDir: string, relPath: string): string {
   const root = resolve(projectDir);
   const full = resolve(root, relPath);
   if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
@@ -95,6 +97,7 @@ export async function createNewProject(projectDir: string, name: string): Promis
     mkdir(join(root, 'Test Suites'), { recursive: true }),
     mkdir(join(root, 'Profiles'), { recursive: true }),
     mkdir(join(root, 'Keywords'), { recursive: true }),
+    mkdir(join(root, 'Listeners'), { recursive: true }),
   ]);
 
   const config = ProjectConfigSchema.parse({ name });
@@ -115,6 +118,9 @@ export async function openExistingProject(projectDir: string): Promise<ProjectSu
 
   const testCasePaths = Array.from(loaded.testCases.keys()).filter((k) => k.endsWith('.tc.json'));
   const suitePaths = Array.from(loaded.testSuites.keys()).filter((k) => k.endsWith('.suite.json'));
+  const collectionPaths = Array.from(loaded.testSuiteCollections?.keys() ?? []).filter((k) =>
+    k.endsWith('.collection.json'),
+  );
   const apiRequestIds = Array.from(
     new Set(Array.from(loaded.apiRequests.values()).map((r) => r.id)),
   ).sort();
@@ -125,6 +131,13 @@ export async function openExistingProject(projectDir: string): Promise<ProjectSu
   for (const [name, prof] of loaded.profiles.entries()) {
     profileVariables[name] = Object.keys(prof.variables).sort();
   }
+  const customKeywords = (await discoverCustomKeywordMetadata(root)).map((k) => ({
+    name: k.name,
+    category: k.category,
+    description: k.description,
+    argNames: k.argNames,
+  }));
+  const dataFiles = collectDataFiles(tree);
 
   return {
     rootDir: root,
@@ -133,10 +146,42 @@ export async function openExistingProject(projectDir: string): Promise<ProjectSu
     profiles: Array.from(loaded.profiles.keys()).sort(),
     profileVariables,
     testSuites: suitePaths.sort(),
+    testSuiteCollections: collectionPaths.sort(),
     testCases: testCasePaths.sort(),
     objectIds: Array.from(loaded.objects.keys()).sort(),
     apiRequestIds,
     checkpointIds,
+    dataFiles,
+    customKeywords,
+  };
+}
+
+function collectDataFiles(nodes: TreeNode[], acc: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.kind === 'folder' && node.children) {
+      collectDataFiles(node.children, acc);
+    } else if (node.kind === 'file' && /\.(csv|xlsx)$/i.test(node.relPath)) {
+      acc.push(node.relPath);
+    }
+  }
+  return acc.sort();
+}
+
+export async function readProjectTestData(
+  projectDir: string,
+  relPath: string,
+  sheetName?: string,
+): Promise<{ columns: string[]; rows: Array<Record<string, unknown>>; totalRows: number }> {
+  safeResolve(projectDir, relPath);
+  const rows = await loadTestData(projectDir, relPath, sheetName);
+  const colSet = new Set<string>();
+  for (const row of rows) {
+    for (const key of Object.keys(row)) colSet.add(key);
+  }
+  return {
+    columns: Array.from(colSet),
+    rows: rows.slice(0, 500),
+    totalRows: rows.length,
   };
 }
 
@@ -181,6 +226,7 @@ const PROTECTED_ROOT_ENTRIES = new Set([
   'API Requests',
   'Profiles',
   'Keywords',
+  'Listeners',
   'Reports',
   'Test Data',
   'Checkpoints',
@@ -200,6 +246,140 @@ export async function deleteProjectFile(projectDir: string, relPath: string): Pr
     throw new Error('Cannot delete project root directory');
   }
   await rm(full, { recursive: true, force: true });
+}
+
+export async function renameProjectFile(
+  projectDir: string,
+  relPath: string,
+  newName: string,
+): Promise<string> {
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (PROTECTED_ROOT_ENTRIES.has(normalized)) {
+    throw new Error(`Cannot rename protected project item: ${normalized || '.'}`);
+  }
+  const cleanName = newName.trim().replace(/[\\/]/g, '');
+  if (!cleanName || cleanName === '.' || cleanName === '..') {
+    throw new Error('Invalid target name');
+  }
+  const oldFull = safeResolve(projectDir, normalized);
+  const parentRel = dirname(normalized).replace(/\\/g, '/');
+  const nextRel = parentRel && parentRel !== '.' ? `${parentRel}/${cleanName}` : cleanName;
+  const newFull = safeResolve(projectDir, nextRel);
+  if (existsSync(newFull)) {
+    throw new Error(`Target already exists: ${nextRel}`);
+  }
+  await rename(oldFull, newFull);
+  return nextRel;
+}
+
+export async function duplicateProjectFile(projectDir: string, relPath: string): Promise<string> {
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (PROTECTED_ROOT_ENTRIES.has(normalized)) {
+    throw new Error(`Cannot duplicate protected project item: ${normalized || '.'}`);
+  }
+  const srcFull = safeResolve(projectDir, normalized);
+  const st = await stat(srcFull);
+  if (!st.isFile()) {
+    throw new Error('Only files can be duplicated');
+  }
+
+  const parentRel = dirname(normalized).replace(/\\/g, '/');
+  const fileName = basename(normalized);
+  const suffixes = [
+    '.tc.json',
+    '.obj.json',
+    '.api.json',
+    '.suite.json',
+    '.collection.json',
+    '.checkpoint.json',
+    '.json',
+    '.ts',
+    '.csv',
+  ];
+  const matchedSuffix = suffixes.find((s) => fileName.endsWith(s)) ?? '';
+  const stem = matchedSuffix ? fileName.slice(0, -matchedSuffix.length) : fileName;
+
+  let counter = 1;
+  let candidateRel = '';
+  let candidateFull = '';
+  do {
+    const tag = counter === 1 ? 'copy' : `copy-${counter}`;
+    const nextFile = `${stem}-${tag}${matchedSuffix}`;
+    candidateRel = parentRel && parentRel !== '.' ? `${parentRel}/${nextFile}` : nextFile;
+    candidateFull = safeResolve(projectDir, candidateRel);
+    counter++;
+  } while (existsSync(candidateFull));
+
+  await copyFile(srcFull, candidateFull);
+  return candidateRel;
+}
+
+export async function createProjectFolder(
+  projectDir: string,
+  parentRelPath: string,
+  folderName: string,
+): Promise<string> {
+  const cleanName = folderName.trim().replace(/[\\/]/g, '');
+  if (!cleanName || cleanName === '.' || cleanName === '..') {
+    throw new Error('Invalid folder name');
+  }
+  const parentNorm = parentRelPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const targetRel = parentNorm ? `${parentNorm}/${cleanName}` : cleanName;
+  const full = safeResolve(projectDir, targetRel);
+  await mkdir(full, { recursive: true });
+  return targetRel;
+}
+
+const SEARCHABLE_EXT_RE = /\.(json|ts|js|csv|md|txt)$/i;
+
+export async function searchProjectFiles(
+  projectDir: string,
+  query: string,
+  options?: { exactTerm?: boolean },
+): Promise<SearchMatch[]> {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const root = resolve(projectDir);
+  const tree = await buildTree(root, root);
+  const matches: SearchMatch[] = [];
+
+  const visit = async (nodes: TreeNode[]): Promise<void> => {
+    for (const node of nodes) {
+      if (matches.length >= 250) return;
+      if (node.kind === 'folder' && node.children) {
+        await visit(node.children);
+      } else if (node.kind === 'file' && SEARCHABLE_EXT_RE.test(node.name)) {
+        try {
+          const raw = await readFile(safeResolve(root, node.relPath), 'utf-8');
+          const lines = raw.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i] ?? '';
+            const low = line.toLowerCase();
+            const found = options?.exactTerm
+              ? low.includes(`"${needle}"`) || low.includes(`'${needle}'`) || low.includes(needle)
+              : low.includes(needle);
+            if (found) {
+              matches.push({
+                relPath: node.relPath,
+                line: i + 1,
+                preview: line.trim().slice(0, 140),
+              });
+              if (matches.length >= 250) return;
+            }
+          }
+        } catch {
+          // Ignore binary or unreadable files
+        }
+      }
+    }
+  };
+
+  await visit(tree);
+  return matches;
+}
+
+export async function findProjectUsages(projectDir: string, term: string): Promise<SearchMatch[]> {
+  return searchProjectFiles(projectDir, term, { exactTerm: true });
 }
 
 async function listTestCaseRelPaths(projectDir: string): Promise<string[]> {
@@ -277,6 +457,33 @@ export async function createProjectItem(req: CreateItemRequest): Promise<string>
       });
       break;
     }
+    case 'collection': {
+      relPath = `Test Suites/${slug}.collection.json`;
+      const root = resolve(req.projectDir);
+      let firstSuite = '';
+      try {
+        const loaded = await loadProject(root);
+        firstSuite =
+          Array.from(loaded.testSuites.keys()).find((k) => k.endsWith('.suite.json')) ?? '';
+      } catch {
+        // Fallback below
+      }
+      if (!firstSuite) {
+        firstSuite = await createProjectItem({
+          projectDir: req.projectDir,
+          kind: 'suite',
+          name: 'Default Suite',
+        });
+      }
+      payload = TestSuiteCollectionSchema.parse({
+        id: `collection-${slug}`,
+        name: req.name,
+        executionMode: 'sequential',
+        maxConcurrency: 2,
+        entries: [{ suiteRef: firstSuite, browser: 'chromium', profile: 'default', enabled: true }],
+      });
+      break;
+    }
     case 'profile':
       relPath = `Profiles/${slug}.json`;
       payload = ProfileSchema.parse({
@@ -285,6 +492,63 @@ export async function createProjectItem(req: CreateItemRequest): Promise<string>
         variables: { baseUrl: 'http://127.0.0.1:4173' },
       });
       break;
+    case 'keyword': {
+      relPath = `Keywords/${slug}.ts`;
+      const kwSource = `// Custom Keywords for Skena (${req.name})
+export const keywords = [
+  {
+    name: 'custom.${slug}',
+    description: '${req.name.replace(/'/g, "\\'")} custom keyword',
+    argNames: ['input', 'saveAs'],
+    async execute(ctx: { variables: Record<string, unknown>; log: (level: string, msg: string) => void }, args: Record<string, unknown>) {
+      const value = String(args.input ?? '');
+      if (args.saveAs) {
+        ctx.variables[String(args.saveAs)] = value;
+      }
+      ctx.log('info', \`[custom.${slug}] \${value}\`);
+      return { status: 'passed' as const, message: value };
+    },
+  },
+];
+`;
+      const full = safeResolve(req.projectDir, relPath);
+      await mkdir(join(full, '..'), { recursive: true });
+      await writeFile(full, kwSource, 'utf-8');
+      return relPath;
+    }
+    case 'listener': {
+      relPath = `Listeners/${slug}.ts`;
+      const listenerSource = `// Test Listener Lifecycle Hooks for Skena (${req.name})
+export default {
+  name: '${req.name.replace(/'/g, "\\'")}',
+  async beforeSuite(ctx: { suiteName: string; log: (level: string, msg: string) => void }) {
+    ctx.log('info', \`[Listener] Before suite: \${ctx.suiteName}\`);
+  },
+  async afterSuite(ctx: { suiteName: string; result?: { status: string }; log: (level: string, msg: string) => void }) {
+    ctx.log('info', \`[Listener] After suite: \${ctx.suiteName} (\${ctx.result?.status ?? 'done'})\`);
+  },
+  async beforeTestCase(ctx: { testCase: { name: string }; log: (level: string, msg: string) => void }) {
+    ctx.log('info', \`[Listener] Before case: \${ctx.testCase.name}\`);
+  },
+  async afterTestCase(ctx: { testCase: { name: string }; result?: { status: string }; log: (level: string, msg: string) => void }) {
+    ctx.log('info', \`[Listener] After case: \${ctx.testCase.name} (\${ctx.result?.status ?? 'done'})\`);
+  },
+};
+`;
+      const full = safeResolve(req.projectDir, relPath);
+      await mkdir(join(full, '..'), { recursive: true });
+      await writeFile(full, listenerSource, 'utf-8');
+      return relPath;
+    }
+    case 'dataFile': {
+      relPath = `Test Data/${slug}.csv`;
+      const csvSample =
+        'username,password,expected\nadmin,secret123,Dashboard\nguest,guest123,Welcome\n';
+      const full = safeResolve(req.projectDir, relPath);
+      await mkdir(join(full, '..'), { recursive: true });
+      await writeFile(full, csvSample, 'utf-8');
+      return relPath;
+    }
   }
 
   const full = safeResolve(req.projectDir, relPath);

@@ -30,7 +30,16 @@ export class RunnerService {
   }
 
   start(
-    req: StartRunRequest & { browserExecutablePath?: string; selfHealingEnabled?: boolean },
+    req: StartRunRequest & {
+      browserExecutablePath?: string;
+      selfHealingEnabled?: boolean;
+      grid?: {
+        provider: string;
+        wsEndpoint?: string;
+        username?: string;
+        accessKey?: string;
+      };
+    },
     callbacks: {
       onEvent: (event: EngineEvent) => void;
       onExit: (payload: RunnerExitPayload) => void;
@@ -86,10 +95,20 @@ export class RunnerService {
     if (req.selfHealingEnabled === false) {
       args.push('--no-self-healing');
     }
+    if (req.grid?.provider) {
+      args.push('--grid-provider', req.grid.provider);
+      if (req.grid.wsEndpoint) args.push('--grid-url', req.grid.wsEndpoint);
+      if (req.grid.username) args.push('--grid-user', req.grid.username);
+    }
+
+    const childEnv: NodeJS.ProcessEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+    if (req.grid?.accessKey) {
+      childEnv['SKENA_GRID_KEY'] = req.grid.accessKey;
+    }
 
     const child = spawn(process.execPath, args, {
       cwd: req.projectDir,
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      env: childEnv,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;

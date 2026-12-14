@@ -2,16 +2,20 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
 import {
+  controlFlowKeywordMetadata,
   DebugController,
+  discoverCustomKeywordMetadata,
   EventBus,
   KeywordRegistry,
   loadProject,
   parseDebugCommand,
   runSingleTestCase,
   runTestSuite,
+  runTestSuiteCollection,
   validateProjectStatic,
 } from '@skena/core';
 import { registerApiPlugin } from '@skena/plugin-api';
+import { registerDbPlugin } from '@skena/plugin-db';
 import { registerDesktopPlugin } from '@skena/plugin-desktop';
 import { registerMobilePlugin } from '@skena/plugin-mobile';
 import { registerWebPlugin } from '@skena/plugin-web';
@@ -47,6 +51,7 @@ function buildFullRegistry(): KeywordRegistry {
   const registry = new KeywordRegistry();
   registerWebPlugin(registry);
   registerApiPlugin(registry);
+  registerDbPlugin(registry);
   registerMobilePlugin(registry);
   registerDesktopPlugin(registry);
   return registry;
@@ -64,7 +69,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
   let exitCode = 0;
 
   const program = new Command();
-  program.name('skena').description('Skena test automation CLI').version('0.0.1').exitOverride();
+  program.name('skena').description('Skena test automation CLI').version('0.2.0').exitOverride();
 
   program
     .command('init')
@@ -81,6 +86,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         mkdir(join(targetDir, 'Test Suites'), { recursive: true }),
         mkdir(join(targetDir, 'Profiles'), { recursive: true }),
         mkdir(join(targetDir, 'Keywords'), { recursive: true }),
+        mkdir(join(targetDir, 'Listeners'), { recursive: true }),
       ]);
 
       const config = ProjectConfigSchema.parse({ name: projectName });
@@ -107,7 +113,12 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
       const projectDir = resolve(dir);
       const project = await loadProject(projectDir);
       const registry = buildFullRegistry();
-      const knownKeywords = registry.list().map((k) => k.name);
+      const customMeta = await discoverCustomKeywordMetadata(projectDir);
+      const knownKeywords = [
+        ...registry.list().map((k) => k.name),
+        ...controlFlowKeywordMetadata.map((k) => k.name),
+        ...customMeta.map((k) => k.name),
+      ];
       const issues = validateProjectStatic(project, knownKeywords, opts.profile);
       const errors = issues.filter((i) => i.severity === 'error');
       const warnings = issues.filter((i) => i.severity === 'warning');
@@ -151,6 +162,14 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     .option('-w, --workers <number>', 'Number of parallel workers')
     .option('--trace', 'Record Playwright trace (.zip) per test case', false)
     .option('--video', 'Record video (.webm) per test case', false)
+    .option('--har', 'Record network HAR (.har) archive per test case', false)
+    .option(
+      '--grid-provider <provider>',
+      'Cloud/remote grid: playwright-grid | cdp | browserstack | saucelabs | lambdatest',
+    )
+    .option('--grid-url <url>', 'Remote WebSocket / CDP endpoint URL')
+    .option('--grid-user <user>', 'Cloud grid username')
+    .option('--grid-key <key>', 'Cloud grid access key')
     .option('--executable-path <path>', 'Custom browser executable path')
     .option('--no-self-healing', 'Disable automatic runtime selector self-healing')
     .option('--ndjson', 'Stream raw NDJSON engine events to stdout', false)
@@ -181,6 +200,11 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
           workers?: string;
           trace: boolean;
           video: boolean;
+          har: boolean;
+          gridProvider?: 'playwright-grid' | 'cdp' | 'browserstack' | 'saucelabs' | 'lambdatest';
+          gridUrl?: string;
+          gridUser?: string;
+          gridKey?: string;
           executablePath?: string;
           selfHealing: boolean;
           ndjson: boolean;
@@ -217,10 +241,15 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
         }
 
         const normalizedTarget = targetRef.replace(/\\/g, '/');
+        const isCollection =
+          !opts.case &&
+          (normalizedTarget.endsWith('.collection.json') ||
+            Boolean(project.testSuiteCollections?.has(normalizedTarget)));
         const isSingleCase =
-          opts.case ||
-          normalizedTarget.endsWith('.tc.json') ||
-          (!project.testSuites.has(normalizedTarget) && project.testCases.has(normalizedTarget));
+          !isCollection &&
+          (opts.case ||
+            normalizedTarget.endsWith('.tc.json') ||
+            (!project.testSuites.has(normalizedTarget) && project.testCases.has(normalizedTarget)));
 
         let debugController: DebugController | undefined;
         let rl: ReadlineInterface | undefined;
@@ -251,45 +280,75 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
           });
         }
 
+        const grid = opts.gridProvider
+          ? {
+              provider: opts.gridProvider,
+              wsEndpoint: opts.gridUrl,
+              username: opts.gridUser,
+              accessKey: opts.gridKey ?? process.env.SKENA_GRID_KEY,
+            }
+          : undefined;
+
         try {
-          const result = isSingleCase
-            ? await runSingleTestCase({
+          const result = isCollection
+            ? await runTestSuiteCollection({
                 project,
-                caseRef: targetRef,
+                collectionRef: targetRef,
                 registry,
                 eventBus,
-                browser,
                 browserExecutablePath: opts.executablePath,
-                profileName: opts.profile,
                 headless: !opts.headed,
                 recordTrace: opts.trace,
                 recordVideo: opts.video,
+                recordHar: opts.har,
+                grid,
                 selfHealing: opts.selfHealing,
                 reportDir,
                 variableOverrides,
-                fromStepId: opts.fromStep,
-                stepIds: parseCsvList(opts.steps),
                 signal: abortController.signal,
-                debugger: debugController,
               })
-            : await runTestSuite({
-                project,
-                suiteRef: targetRef,
-                registry,
-                eventBus,
-                browser,
-                browserExecutablePath: opts.executablePath,
-                profileName: opts.profile,
-                headless: !opts.headed,
-                recordTrace: opts.trace,
-                recordVideo: opts.video,
-                selfHealing: opts.selfHealing,
-                reportDir,
-                workers,
-                variableOverrides,
-                signal: abortController.signal,
-                debugger: debugController,
-              });
+            : isSingleCase
+              ? await runSingleTestCase({
+                  project,
+                  caseRef: targetRef,
+                  registry,
+                  eventBus,
+                  browser,
+                  browserExecutablePath: opts.executablePath,
+                  profileName: opts.profile,
+                  headless: !opts.headed,
+                  recordTrace: opts.trace,
+                  recordVideo: opts.video,
+                  recordHar: opts.har,
+                  grid,
+                  selfHealing: opts.selfHealing,
+                  reportDir,
+                  variableOverrides,
+                  fromStepId: opts.fromStep,
+                  stepIds: parseCsvList(opts.steps),
+                  signal: abortController.signal,
+                  debugger: debugController,
+                })
+              : await runTestSuite({
+                  project,
+                  suiteRef: targetRef,
+                  registry,
+                  eventBus,
+                  browser,
+                  browserExecutablePath: opts.executablePath,
+                  profileName: opts.profile,
+                  headless: !opts.headed,
+                  recordTrace: opts.trace,
+                  recordVideo: opts.video,
+                  recordHar: opts.har,
+                  grid,
+                  selfHealing: opts.selfHealing,
+                  reportDir,
+                  workers,
+                  variableOverrides,
+                  signal: abortController.signal,
+                  debugger: debugController,
+                });
 
           const reports = await writeAllReports(result, reportDir);
           if (!opts.ndjson) {

@@ -80,7 +80,10 @@ export function BottomPanel() {
       const tc = TestCaseSchema.parse(JSON.parse(activeTab.content));
       const live = validateTestCaseStatic(tc, {
         file: activeTab.relPath,
-        knownKeywords: keywords.map((k) => k.name),
+        knownKeywords: [
+          ...keywords.map((k) => k.name),
+          ...(project?.customKeywords ?? []).map((k) => k.name),
+        ],
         objectIds: project?.objectIds,
         apiRequestIds: project?.apiRequestIds,
         checkpointIds: project?.checkpointIds,

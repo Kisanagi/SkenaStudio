@@ -61,10 +61,23 @@ await cp(pwSource, resolve(stageDir, 'node_modules/playwright-core'), {
   dereference: true,
 });
 
-// 4. Copy Windows UIA sidecar if built
+// 4. Copy sql.js WASM binary alongside CLI bundle so SQLite DB tests work standalone
+const sqlWasmSrc = resolve(repoRoot, 'packages/plugin-db/node_modules/sql.js/dist/sql-wasm.wasm');
+if (existsSync(sqlWasmSrc)) {
+  await cp(sqlWasmSrc, resolve(stageDir, 'cli/sql-wasm.wasm'));
+}
+
+// 5. Copy Windows UIA sidecar & Linux AT-SPI2 Python sidecar if present
 const sidecarExe = resolve(repoRoot, 'packages/plugin-desktop/sidecar/bin/SkenaDesktopAgent.exe');
 if (existsSync(sidecarExe)) {
   await cp(sidecarExe, resolve(stageDir, 'sidecar/SkenaDesktopAgent.exe'));
+}
+const linuxSidecarPy = resolve(
+  repoRoot,
+  'packages/plugin-desktop/sidecar/skena_linux_atspi_agent.py',
+);
+if (existsSync(linuxSidecarPy)) {
+  await cp(linuxSidecarPy, resolve(stageDir, 'sidecar/skena_linux_atspi_agent.py'));
 }
 
 // 5. Copy application icons for BrowserWindow, Taskbar, and About dialog

@@ -162,7 +162,8 @@ describe('Phase 11 — Single Case, Step Filter, Debugger, and Static Validator'
       ['step-2', 'breakpoint'],
       ['step-3', 'step'],
     ]);
-    expect(pausedEvents[0]?.variables.token).toBe('abc');
+    // Sensitive variable names (like "token") are automatically masked in watch events
+    expect(pausedEvents[0]?.variables.token).toBe('***');
     expect(pausedEvents[0]?.profileVariables.baseUrl).toBe('http://localhost:3000');
     expect(pausedEvents[1]?.variables.stage).toBe('mid');
   });

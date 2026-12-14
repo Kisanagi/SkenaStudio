@@ -1,12 +1,15 @@
 import { useEffect } from 'react';
 import { AiGenerateModal } from './components/AiGenerateModal.js';
+import { AnalyticsModal } from './components/AnalyticsModal.js';
 import { BottomPanel } from './components/BottomPanel.js';
 import { DesktopModal } from './components/DesktopModal.js';
 import { EditorPane } from './components/EditorPane.js';
 import { GitModal } from './components/GitModal.js';
 import { MobileModal } from './components/MobileModal.js';
+import { PluginManagerModal } from './components/PluginManagerModal.js';
 import { ProjectExplorer } from './components/ProjectExplorer.js';
 import { RecorderModal } from './components/RecorderModal.js';
+import { SearchModal } from './components/SearchModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { TopToolbar } from './components/TopToolbar.js';
 import { WelcomeModal } from './components/WelcomeModal.js';
@@ -21,9 +24,15 @@ export function App() {
     showAiModal,
     showMobileModal,
     showDesktopModal,
+    showSearchModal,
+    showAnalyticsModal,
+    showPluginsModal,
     recorderModalMode,
     activeTabPath,
     saveTab,
+    undoTab,
+    redoTab,
+    openSearchModal,
     refreshProject,
     handleRunnerEvent,
     handleRunnerExit,
@@ -61,8 +70,20 @@ export function App() {
         case 'file:newSuite':
           void state.createItem('suite', `New Suite ${Date.now().toString().slice(-4)}`);
           break;
+        case 'file:newCollection':
+          void state.createItem('collection', `New Collection ${Date.now().toString().slice(-4)}`);
+          break;
+        case 'file:newDataFile':
+          void state.createItem('dataFile', `data-${Date.now().toString().slice(-4)}`);
+          break;
         case 'file:newProfile':
           void state.createItem('profile', `env-${Date.now().toString().slice(-4)}`);
+          break;
+        case 'file:newKeyword':
+          void state.createItem('keyword', `helper-${Date.now().toString().slice(-4)}`);
+          break;
+        case 'file:newListener':
+          void state.createItem('listener', `hooks-${Date.now().toString().slice(-4)}`);
           break;
         case 'file:save':
           if (state.activeTabPath) void state.saveTab(state.activeTabPath);
@@ -78,6 +99,15 @@ export function App() {
           break;
         case 'file:settings':
           state.setShowSettingsModal(true);
+          break;
+        case 'edit:find':
+          if (state.project) state.openSearchModal('', 'search');
+          break;
+        case 'edit:undo':
+          if (state.activeTabPath) state.undoTab(state.activeTabPath);
+          break;
+        case 'edit:redo':
+          if (state.activeTabPath) state.redoTab(state.activeTabPath);
           break;
         case 'run:start':
           if (!state.isRunning) void state.startRun();
@@ -119,6 +149,12 @@ export function App() {
         case 'tools:desktop':
           if (state.project) state.setShowDesktopModal(true);
           break;
+        case 'tools:analytics':
+          if (state.project) state.setShowAnalyticsModal(true);
+          break;
+        case 'tools:plugins':
+          if (state.project) state.setShowPluginsModal(true);
+          break;
         case 'tools:git':
           if (state.project) state.setShowGitModal(true);
           break;
@@ -134,14 +170,39 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && activeTabPath) {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 's' && activeTabPath) {
         e.preventDefault();
         void saveTab(activeTabPath);
+        return;
+      }
+      if (key === 'f' && e.shiftKey) {
+        e.preventDefault();
+        openSearchModal('', 'search');
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          Boolean(target.closest('.monaco-editor')));
+      if (!inEditable && activeTabPath) {
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          undoTab(activeTabPath);
+        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          redoTab(activeTabPath);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTabPath, saveTab]);
+  }, [activeTabPath, saveTab, undoTab, redoTab, openSearchModal]);
 
   return (
     <div className="ide-shell">
@@ -157,6 +218,9 @@ export function App() {
       {showAiModal && <AiGenerateModal />}
       {showMobileModal && <MobileModal />}
       {showDesktopModal && <DesktopModal />}
+      {showSearchModal && <SearchModal />}
+      {showAnalyticsModal && <AnalyticsModal />}
+      {showPluginsModal && <PluginManagerModal />}
       {recorderModalMode && <RecorderModal />}
     </div>
   );

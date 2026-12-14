@@ -7,6 +7,7 @@ import {
   ProjectConfigSchema,
   TestCaseSchema,
   TestObjectSchema,
+  TestSuiteCollectionSchema,
   TestSuiteSchema,
   type ApiRequest,
   type Checkpoint,
@@ -14,6 +15,7 @@ import {
   type TestCase,
   type TestObject,
   type TestSuite,
+  type TestSuiteCollection,
 } from '@skena/schema';
 import type { LoadedProject } from './types.js';
 
@@ -106,6 +108,14 @@ export async function loadProject(rootDir: string): Promise<LoadedProject> {
     testSuites.set(suite.id, suite);
   }
 
+  const testSuiteCollections = new Map<string, TestSuiteCollection>();
+  for (const file of await collectFiles(join(rootDir, 'Test Suites'), '.collection.json')) {
+    const col = TestSuiteCollectionSchema.parse(await readJsonFile(file));
+    const relPath = normalizeRelPath(rootDir, file);
+    testSuiteCollections.set(relPath, col);
+    testSuiteCollections.set(col.id, col);
+  }
+
   return {
     rootDir,
     config,
@@ -115,5 +125,6 @@ export async function loadProject(rootDir: string): Promise<LoadedProject> {
     checkpoints,
     testCases,
     testSuites,
+    testSuiteCollections,
   };
 }
