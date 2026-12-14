@@ -45,6 +45,7 @@ export async function executeApiRequest(
     method: resolved.method,
     headers,
     body: ['GET', 'HEAD'].includes(resolved.method) ? undefined : resolved.body,
+    signal: AbortSignal.timeout(30_000),
   });
   const body = await response.text();
   const durationMs = Date.now() - start;
@@ -97,6 +98,7 @@ export function evaluatePath(root: unknown, rawPath: string): unknown {
     else if (match[2] !== undefined) tokens.push(Number(match[2]));
   }
 
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   let current: unknown = root;
   for (const token of tokens) {
     if (current === null || current === undefined) return undefined;
@@ -104,7 +106,9 @@ export function evaluatePath(root: unknown, rawPath: string): unknown {
       if (!Array.isArray(current)) return undefined;
       current = current[token];
     } else {
+      if (FORBIDDEN_KEYS.has(token)) return undefined;
       if (typeof current !== 'object') return undefined;
+      if (!Object.prototype.hasOwnProperty.call(current, token)) return undefined;
       current = (current as Record<string, unknown>)[token];
     }
   }

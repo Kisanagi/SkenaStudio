@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   TestCaseSchema,
   TestObjectSchema,
@@ -54,14 +55,42 @@ export type RecorderEvent =
   | { type: 'error'; message: string }
   | { type: 'closed' };
 
-const IncomingBindingPayloadSchema = z.discriminatedUnion('kind', [
+const MAX_RECORDED_STEPS = 500;
+const MAX_SPIED_ELEMENTS = 200;
+const MAX_EVENTS_PER_SECOND = 40;
+
+export const AllowedRecordedKeywordSchema = z.enum([
+  'click',
+  'doubleClick',
+  'setText',
+  'selectOption',
+  'check',
+  'uncheck',
+  'sendKeys',
+]);
+
+export const AllowedExtraArgsSchema = z
+  .object({
+    text: z.string().max(4096).optional(),
+    value: z.string().max(1024).optional(),
+    label: z.string().max(1024).optional(),
+    index: z.number().int().min(0).optional(),
+    keys: z.string().max(128).optional(),
+    clear: z.boolean().optional(),
+  })
+  .strict()
+  .default({});
+
+export const IncomingBindingPayloadSchema = z.discriminatedUnion('kind', [
   z.object({
+    token: z.string().min(16),
     kind: z.literal('action'),
-    keyword: z.string(),
+    keyword: AllowedRecordedKeywordSchema,
     snapshot: ElementSnapshotSchema,
-    extraArgs: z.record(z.unknown()).default({}),
+    extraArgs: AllowedExtraArgsSchema,
   }),
   z.object({
+    token: z.string().min(16),
     kind: z.literal('spy'),
     snapshot: ElementSnapshotSchema,
   }),
@@ -95,27 +124,44 @@ export class RecorderSession {
   private readonly steps: RecordedStep[] = [];
   private readonly spiedElements: SpiedElement[] = [];
   private onEvent?: (event: RecorderEvent) => void;
+  private sessionToken = '';
+  private rateWindowSecond = 0;
+  private rateWindowCount = 0;
+
+  private allowRate(): boolean {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (nowSec !== this.rateWindowSecond) {
+      this.rateWindowSecond = nowSec;
+      this.rateWindowCount = 0;
+    }
+    this.rateWindowCount++;
+    return this.rateWindowCount <= MAX_EVENTS_PER_SECOND;
+  }
 
   async start(options: RecorderStartOptions): Promise<Page> {
     this.onEvent = options.onEvent;
     this.mode = options.mode ?? 'record';
+    this.sessionToken = randomBytes(16).toString('hex');
 
     const launcher = getLauncher(options.browser ?? 'chromium');
     this.browser = await launcher.launch({ headless: options.headless ?? false });
     this.context = await this.browser.newContext();
 
     await this.context.exposeBinding('__skenaEmit', (_source, rawPayload: unknown) => {
+      if (!this.allowRate()) return;
       const parsed = IncomingBindingPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) return;
+      if (parsed.data.token !== this.sessionToken) return;
 
       if (parsed.data.kind === 'spy') {
+        if (this.spiedElements.length >= MAX_SPIED_ELEMENTS) return;
         const element = this.buildSpiedElement(parsed.data.snapshot);
         this.spiedElements.push(element);
         this.emit({ type: 'spy', element });
         return;
       }
 
-      if (this.mode !== 'record') return;
+      if (this.mode !== 'record' || this.steps.length >= MAX_RECORDED_STEPS) return;
       const step = this.buildActionStep(
         parsed.data.keyword,
         parsed.data.snapshot,
@@ -126,7 +172,7 @@ export class RecorderSession {
     });
 
     await this.context.addInitScript(
-      `window.__skenaMode = ${JSON.stringify(this.mode)};\n${RECORDER_INJECT_SCRIPT}`,
+      `window.__skenaMode = ${JSON.stringify(this.mode)};\nwindow.__skenaToken = ${JSON.stringify(this.sessionToken)};\n${RECORDER_INJECT_SCRIPT}`,
     );
 
     const page = await this.context.newPage();

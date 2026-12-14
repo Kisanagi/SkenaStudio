@@ -11,6 +11,8 @@ import {
   Pause,
   Play,
   Settings,
+  ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Square,
@@ -53,9 +55,12 @@ export function TopToolbar() {
     debugResume,
     debugStepOver,
     stopRun,
+    isProjectTrusted,
+    setCurrentProjectTrust,
   } = useIdeStore();
   const lang = settings.language;
   const [confirmDeleteSuite, setConfirmDeleteSuite] = useState(false);
+  const trusted = isProjectTrusted();
 
   useEffect(() => {
     setConfirmDeleteSuite(false);
@@ -72,6 +77,24 @@ export function TopToolbar() {
           <FolderOpen size={14} />
           {project ? project.config.name : t(lang, 'openProject')}
         </button>
+        {project && (
+          <button
+            className="btn"
+            title={
+              trusted
+                ? 'Workspace Trusted (klik untuk kembali ke Mode Terbatas)'
+                : 'Mode Terbatas — klik untuk Trust Project'
+            }
+            style={{
+              borderColor: trusted ? 'var(--success)' : 'var(--warning)',
+              color: trusted ? 'var(--success)' : 'var(--warning)',
+            }}
+            onClick={() => void setCurrentProjectTrust(!trusted)}
+          >
+            {trusted ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
+            {trusted ? 'Trusted' : 'Restricted'}
+          </button>
+        )}
       </div>
 
       {project && (
@@ -169,7 +192,8 @@ export function TopToolbar() {
             <button
               className="btn btn-primary"
               onClick={() => void startRun()}
-              disabled={!selectedSuite}
+              disabled={!selectedSuite || !trusted}
+              title={!trusted ? 'Klik "Trust Project" terlebih dahulu' : undefined}
             >
               <Play size={14} /> {t(lang, 'run')}
             </button>

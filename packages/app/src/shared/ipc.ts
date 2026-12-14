@@ -45,6 +45,7 @@ export const AppSettingsSchema = z.object({
   language: z.enum(['id', 'en']).default('id'),
   browserExecutablePath: z.string().default(''),
   recentProjects: z.array(z.string()).default([]),
+  trustedProjects: z.array(z.string()).default([]),
   selfHealingEnabled: z.boolean().default(true),
   telemetryEnabled: z.boolean().default(false),
   aiProvider: AiProviderSchema.default('ollama'),

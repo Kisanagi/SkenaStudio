@@ -18,8 +18,14 @@ function resolveWatchPath(
   const parts = pathStr.split('.').filter(Boolean);
   let current: unknown = isGlobal ? profileVariables : variables;
 
+  const forbidden = new Set(['__proto__', 'prototype', 'constructor']);
   for (const part of parts) {
-    if (current !== null && typeof current === 'object' && part in (current as object)) {
+    if (
+      !forbidden.has(part) &&
+      current !== null &&
+      typeof current === 'object' &&
+      Object.prototype.hasOwnProperty.call(current, part)
+    ) {
       current = (current as Record<string, unknown>)[part];
     } else {
       return { found: false, value: undefined };

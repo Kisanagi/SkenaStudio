@@ -28,6 +28,15 @@ function getDbSessions(ctx: ExecutionContext): Map<string, DbSessionState> {
   return map;
 }
 
+function resolveSafeDbFilePath(projectDir: string, rawPath: string): string {
+  const root = resolve(projectDir);
+  const full = resolve(root, rawPath);
+  if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
+    throw new Error(`Database filePath "${rawPath}" escapes project directory`);
+  }
+  return full;
+}
+
 function parseParams(raw: unknown): unknown[] {
   if (!raw) return [];
   if (Array.isArray(raw)) return raw;
@@ -65,7 +74,7 @@ export function registerDbPlugin(registry: KeywordRegistry): void {
 
       const resolvedFilePath =
         args.filePath && args.filePath !== ':memory:'
-          ? resolve(ctx.projectDir, args.filePath)
+          ? resolveSafeDbFilePath(ctx.projectDir, args.filePath)
           : args.filePath;
 
       const adapter = await createDbConnection({

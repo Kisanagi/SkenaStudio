@@ -4,6 +4,7 @@ import { initCrashHandling } from './crash-reporter.js';
 import { resolveAppIconPath } from './icon.js';
 import { registerIpcHandlers } from './ipc.js';
 import { installApplicationMenu } from './menu.js';
+import { isAllowedWindowNavigation } from './security-utils.js';
 import { initAutoUpdater } from './updater.js';
 
 initCrashHandling();
@@ -24,14 +25,29 @@ function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: false,
     },
   });
 
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
+  const allowedDevOrigin = devServerUrl ? new URL(devServerUrl).origin : null;
+  const prodIndexHtmlPath = join(__dirname, '../renderer/index.html');
+
+  // Block any popup windows or untrusted top-level navigations from acquiring preload access.
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
+  win.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (!isAllowedWindowNavigation(navigationUrl, allowedDevOrigin, prodIndexHtmlPath)) {
+      event.preventDefault();
+    }
+  });
+
   if (devServerUrl) {
     void win.loadURL(devServerUrl);
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'));
+    void win.loadFile(prodIndexHtmlPath);
   }
 
   win.on('closed', () => {

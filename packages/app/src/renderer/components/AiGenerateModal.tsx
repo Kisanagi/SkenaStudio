@@ -1,8 +1,33 @@
-import type { TestCase } from '@skena/schema';
-import { Save, Settings, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import type { TestCase, TestStep } from '@skena/schema';
+import { AlertTriangle, Save, Settings, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { slugify } from '../../shared/slug.js';
 import { useIdeStore } from '../store/useIdeStore.js';
+
+const HIGH_RISK_KEYWORDS = new Set([
+  'launchDesktopApp',
+  'launchWindowsApp',
+  'attachDesktopApp',
+  'attachWindowsApp',
+  'executeJS',
+  'dbConnect',
+  'dbQuery',
+  'uploadFile',
+  'sendRequest',
+]);
+
+function collectHighRiskSteps(steps: readonly TestStep[], acc: string[] = []): string[] {
+  for (const s of steps) {
+    if (HIGH_RISK_KEYWORDS.has(s.keyword)) {
+      acc.push(`${s.id}: ${s.keyword}`);
+    }
+    if (s.steps) collectHighRiskSteps(s.steps, acc);
+    if (s.elseSteps) collectHighRiskSteps(s.elseSteps, acc);
+    if (s.catchSteps) collectHighRiskSteps(s.catchSteps, acc);
+    if (s.finallySteps) collectHighRiskSteps(s.finallySteps, acc);
+  }
+  return acc;
+}
 
 export function AiGenerateModal() {
   const { project, settings, setShowAiModal, setShowSettingsModal, refreshProject, openFile } =
@@ -13,6 +38,11 @@ export function AiGenerateModal() {
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState<TestCase | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const riskySteps = useMemo(
+    () => (generated ? collectHighRiskSteps(generated.steps) : []),
+    [generated],
+  );
 
   const handleGenerate = async () => {
     if (!project || !prompt.trim()) return;
@@ -114,6 +144,33 @@ export function AiGenerateModal() {
             </button>
           )}
         </div>
+
+        {generated && riskySteps.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
+              padding: 10,
+              marginBottom: 10,
+              borderRadius: 6,
+              border: '1px solid var(--warning)',
+              background: 'rgba(245, 158, 11, 0.12)',
+              fontSize: 12,
+            }}
+          >
+            <AlertTriangle
+              size={15}
+              color="var(--warning)"
+              style={{ flexShrink: 0, marginTop: 1 }}
+            />
+            <div>
+              <strong>Perhatian Keamanan (Review Step AI):</strong> Output AI memuat keyword
+              sensitif ({riskySteps.join(', ')}). Periksa argumen URL, query, atau path aplikasi
+              sebelum menjalankan Test Case ini.
+            </div>
+          </div>
+        )}
 
         {generated && (
           <div style={{ maxHeight: 260, overflowY: 'auto' }}>

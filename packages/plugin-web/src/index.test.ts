@@ -1,4 +1,6 @@
-import { KeywordRegistry } from '@skena/core';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KeywordRegistry, type ExecutionContext } from '@skena/core';
 import { describe, expect, it } from 'vitest';
 import { registerWebPlugin, webKeywords } from './index.js';
 
@@ -12,5 +14,28 @@ describe('@skena/plugin-web', () => {
     expect(registry.has('setText')).toBe(true);
     expect(registry.has('verifyText')).toBe(true);
     expect(registry.has('takeScreenshot')).toBe(true);
+  });
+
+  it('rejects uploadFile paths escaping outside projectDir', async () => {
+    const registry = new KeywordRegistry();
+    registerWebPlugin(registry);
+    const uploadDef = registry.get('uploadFile');
+    expect(uploadDef).toBeDefined();
+
+    const projectDir = join(tmpdir(), 'skena-web-proj');
+    const fakeCtx = {
+      projectDir,
+    } as unknown as ExecutionContext;
+
+    await expect(
+      uploadDef!.execute(fakeCtx, { selector: '#file', filePath: '../../outside.txt' }),
+    ).rejects.toThrow(/escapes project directory/i);
+
+    await expect(
+      uploadDef!.execute(fakeCtx, {
+        selector: '#file',
+        filePath: join(tmpdir(), 'external-secret.key'),
+      }),
+    ).rejects.toThrow(/escapes project directory/i);
   });
 });

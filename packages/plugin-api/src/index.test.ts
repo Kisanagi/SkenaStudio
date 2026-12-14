@@ -6,6 +6,7 @@ import { KeywordRegistry, loadProject, runTestSuite } from '@skena/core';
 import { ProjectConfigSchema, TestSuiteSchema } from '@skena/schema';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { evaluatePath } from './client.js';
 import { registerApiPlugin } from './index.js';
 
 let server: Server;
@@ -340,5 +341,17 @@ describe('@skena/plugin-api + data-driven + checkpoint + parallel', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('blocks prototype-chain access (__proto__, prototype, constructor, toString) in evaluatePath', () => {
+    const sample = { user: { name: 'Alice' }, items: [{ id: 7 }] };
+    expect(evaluatePath(sample, '$.user.name')).toBe('Alice');
+    expect(evaluatePath(sample, '$.items[0].id')).toBe(7);
+    expect(evaluatePath(sample, '$.__proto__')).toBeUndefined();
+    expect(evaluatePath(sample, '$.__proto__.polluted')).toBeUndefined();
+    expect(evaluatePath(sample, '$.constructor')).toBeUndefined();
+    expect(evaluatePath(sample, '$.constructor.name')).toBeUndefined();
+    expect(evaluatePath(sample, '$.prototype')).toBeUndefined();
+    expect(evaluatePath(sample, '$.user.toString')).toBeUndefined();
   });
 });

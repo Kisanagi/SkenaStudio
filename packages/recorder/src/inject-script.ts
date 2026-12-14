@@ -7,6 +7,14 @@ export const RECORDER_INJECT_SCRIPT = `
   if (window.__skenaInjected) return;
   window.__skenaInjected = true;
   window.__skenaMode = window.__skenaMode || 'record';
+  const sessionToken = window.__skenaToken || '';
+  const nativeEmit = typeof window.__skenaEmit === 'function' ? window.__skenaEmit : null;
+  try {
+    delete window.__skenaToken;
+    delete window.__skenaEmit;
+  } catch {
+    // Binding property may be non-configurable in some engines; token verification still protects it.
+  }
 
   function getFrameSelector() {
     try {
@@ -102,8 +110,8 @@ export const RECORDER_INJECT_SCRIPT = `
   }
 
   function emit(payload) {
-    if (typeof window.__skenaEmit === 'function') {
-      window.__skenaEmit(payload);
+    if (nativeEmit) {
+      nativeEmit(Object.assign({ token: sessionToken }, payload));
     }
   }
 

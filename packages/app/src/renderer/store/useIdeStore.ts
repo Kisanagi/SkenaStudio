@@ -113,6 +113,8 @@ interface IdeState {
 
   init: () => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  isProjectTrusted: () => boolean;
+  setCurrentProjectTrust: (trusted: boolean) => Promise<void>;
   openProject: (dir: string) => Promise<string | null>;
   createProject: (dir: string, name: string) => Promise<string | null>;
   refreshProject: () => Promise<void>;
@@ -183,6 +185,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     language: 'id',
     browserExecutablePath: '',
     recentProjects: [],
+    trustedProjects: [],
     selfHealingEnabled: true,
     telemetryEnabled: false,
     aiProvider: 'ollama',
@@ -255,6 +258,29 @@ export const useIdeStore = create<IdeState>((set, get) => ({
     const updated = await api.updateSettings(patch);
     document.documentElement.dataset.theme = updated.theme;
     set({ settings: updated });
+  },
+
+  isProjectTrusted: () => {
+    const { project, settings } = get();
+    if (!project) return false;
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const target = norm(project.rootDir);
+    return settings.trustedProjects.some((p) => norm(p) === target);
+  },
+
+  setCurrentProjectTrust: async (trusted) => {
+    const { project, settings } = get();
+    if (!project) return;
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const target = norm(project.rootDir);
+    const filtered = settings.trustedProjects.filter((p) => norm(p) !== target);
+    const next = trusted ? [project.rootDir, ...filtered] : filtered;
+    await get().updateSettings({ trustedProjects: next });
+    set({
+      statusMessage: trusted
+        ? `Workspace Trusted: ${project.config.name}`
+        : `Mode Terbatas diaktifkan untuk ${project.config.name}`,
+    });
   },
 
   openProject: async (dir) => {

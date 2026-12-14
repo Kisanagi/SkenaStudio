@@ -1,5 +1,8 @@
 import { app } from 'electron';
 import updaterPkg from 'electron-updater';
+import { validateUpdateFeedUrl } from './security-utils.js';
+
+export { validateUpdateFeedUrl };
 
 const { autoUpdater } = updaterPkg;
 
@@ -13,11 +16,19 @@ export function initAutoUpdater(): void {
   if (!app.isPackaged) {
     return;
   }
+  const customFeed = validateUpdateFeedUrl(process.env['SKENA_UPDATE_URL']);
+  if (customFeed.ok && customFeed.url) {
+    autoUpdater.setFeedURL({ provider: 'generic', url: customFeed.url });
+  }
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 }
 
 export async function checkForAppUpdates(): Promise<UpdateCheckResult> {
+  const customFeed = validateUpdateFeedUrl(process.env['SKENA_UPDATE_URL']);
+  if (!customFeed.ok) {
+    return { status: 'error', message: customFeed.error };
+  }
   if (!app.isPackaged) {
     return {
       status: 'dev-skipped',

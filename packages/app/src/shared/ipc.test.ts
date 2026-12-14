@@ -26,6 +26,7 @@ describe('@skena/app IPC schemas', () => {
     expect(settings.theme).toBe('dark');
     expect(settings.language).toBe('id');
     expect(settings.recentProjects).toEqual([]);
+    expect(settings.trustedProjects).toEqual([]);
 
     expect(CreateProjectRequestSchema.safeParse({ projectDir: '', name: 'Demo' }).success).toBe(
       false,

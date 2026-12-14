@@ -200,11 +200,7 @@ export async function writeProjectFile(
 }
 
 export async function readProjectReportHtml(projectDir: string, relPath: string): Promise<string> {
-  const norm = relPath.replace(/\\/g, '/');
-  if (!norm.startsWith('Reports/') || !norm.endsWith('.html')) {
-    throw new Error('Report path must be an HTML file inside Reports/');
-  }
-  const full = safeResolve(projectDir, norm);
+  const full = resolveProjectReportPath(projectDir, relPath);
   return readFile(full, 'utf-8');
 }
 
@@ -213,7 +209,8 @@ export function resolveProjectReportPath(projectDir: string, relPath: string): s
   if (!norm.startsWith('Reports/') || !norm.endsWith('.html')) {
     throw new Error('Report path must be an HTML file inside Reports/');
   }
-  return safeResolve(projectDir, norm);
+  const reportsRoot = join(resolve(projectDir), 'Reports');
+  return safeResolve(reportsRoot, norm.slice('Reports/'.length));
 }
 
 const PROTECTED_ROOT_ENTRIES = new Set([

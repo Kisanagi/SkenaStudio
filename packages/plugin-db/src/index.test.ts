@@ -85,4 +85,48 @@ describe('@skena/plugin-db', () => {
     expect(res.status).toBe('passed');
     expect(res.cases[0]?.steps.every((s) => s.status === 'passed')).toBe(true);
   });
+
+  it('rejects SQLite filePath escaping outside projectDir', async () => {
+    const rootDir = await mkdtemp(join(tmpdir(), 'skena-db-sec-'));
+    tempDirs.push(rootDir);
+
+    const registry = new KeywordRegistry();
+    registerDbPlugin(registry);
+
+    for (const unsafePath of ['../escape.sqlite', join(tmpdir(), 'external-secret.sqlite')]) {
+      const tc = TestCaseSchema.parse({
+        id: 'tc-db-escape',
+        name: 'SQLite Path Traversal Guard',
+        steps: [
+          { id: 's1', keyword: 'dbConnect', args: { engine: 'sqlite', filePath: unsafePath } },
+        ],
+      });
+
+      const project: LoadedProject = {
+        rootDir,
+        config: {
+          schemaVersion: 1,
+          name: 'DB Security Test',
+          defaultBrowser: 'chromium',
+          defaultProfile: 'default',
+          timeoutMs: 5000,
+          retryCount: 0,
+        },
+        profiles: new Map([['default', { name: 'default', variables: {} }]]),
+        objects: new Map(),
+        apiRequests: new Map(),
+        checkpoints: new Map(),
+        testCases: new Map([['Test Cases/escape.tc.json', tc]]),
+        testSuites: new Map(),
+      };
+
+      const res = await runSingleTestCase({
+        project,
+        caseRef: 'Test Cases/escape.tc.json',
+        registry,
+      });
+      expect(res.status).toBe('failed');
+      expect(res.cases[0]?.steps[0]?.error).toMatch(/escapes project directory/i);
+    }
+  });
 });

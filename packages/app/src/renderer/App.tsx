@@ -1,3 +1,4 @@
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { AiGenerateModal } from './components/AiGenerateModal.js';
 import { AnalyticsModal } from './components/AnalyticsModal.js';
@@ -18,6 +19,9 @@ import { useIdeStore } from './store/useIdeStore.js';
 export function App() {
   const {
     init,
+    project,
+    isProjectTrusted,
+    setCurrentProjectTrust,
     showWelcomeModal,
     showSettingsModal,
     showGitModal,
@@ -204,9 +208,44 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTabPath, saveTab, undoTab, redoTab, openSearchModal]);
 
+  const trusted = isProjectTrusted();
+
   return (
-    <div className="ide-shell">
+    <div
+      className="ide-shell"
+      style={project && !trusted ? { gridTemplateRows: '44px 36px 1fr 240px' } : undefined}
+    >
       <TopToolbar />
+      {project && !trusted && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0 14px',
+            background: 'rgba(245, 158, 11, 0.14)',
+            borderBottom: '1px solid var(--warning)',
+            fontSize: 12,
+            gap: 10,
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <ShieldAlert size={15} color="var(--warning)" />
+            <span>
+              <strong>Mode Terbatas (Workspace Trust):</strong> Proyek ini belum ditandai tepercaya.
+              Eksekusi test, Script/Plugin TypeScript, Desktop inspect, dan Git commit
+              dinonaktifkan.
+            </span>
+          </span>
+          <button
+            className="btn btn-primary"
+            style={{ padding: '3px 10px' }}
+            onClick={() => void setCurrentProjectTrust(true)}
+          >
+            <ShieldCheck size={13} /> Trust Project
+          </button>
+        </div>
+      )}
       <div className="ide-body">
         <ProjectExplorer />
         <EditorPane />

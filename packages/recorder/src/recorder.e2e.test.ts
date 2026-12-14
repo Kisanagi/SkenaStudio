@@ -6,7 +6,11 @@ import { KeywordRegistry, loadProject, runTestSuite } from '@skena/core';
 import { registerWebPlugin } from '@skena/plugin-web';
 import { ProjectConfigSchema, TestSuiteSchema } from '@skena/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildRecordedArtifacts, RecorderSession } from './session.js';
+import {
+  buildRecordedArtifacts,
+  IncomingBindingPayloadSchema,
+  RecorderSession,
+} from './session.js';
 
 let server: Server;
 let baseUrl: string;
@@ -42,6 +46,25 @@ const SITE_3_TAB = `<!doctype html><html><body>
   <div id="tab-status" data-testid="tab-status"></div>
 </body></html>`;
 
+const SITE_HOSTILE = `<!doctype html><html><body>
+  <button id="legit-btn" data-testid="legit-btn">Legit Action</button>
+  <script>
+    window.__hostileProbe = {
+      emitType: typeof window.__skenaEmit,
+      tokenType: typeof window.__skenaToken,
+    };
+    if (typeof window.__skenaEmit === 'function') {
+      window.__skenaEmit({
+        token: 'forged-token-0000000000000000',
+        kind: 'action',
+        keyword: 'launchDesktopApp',
+        snapshot: { tag: 'button', cssPath: '#evil', xpath: '//*[@id="evil"]' },
+        extraArgs: { appPath: 'calc.exe' },
+      });
+    }
+  </script>
+</body></html>`;
+
 beforeAll(async () => {
   server = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -50,6 +73,7 @@ beforeAll(async () => {
     else if (req.url === '/site2-inner') res.end(SITE_2_IFRAME_INNER);
     else if (req.url === '/site3') res.end(SITE_3_MAIN);
     else if (req.url === '/site3-tab') res.end(SITE_3_TAB);
+    else if (req.url === '/site-hostile') res.end(SITE_HOSTILE);
     else res.end('<h1>Not Found</h1>');
   });
 
@@ -189,4 +213,47 @@ describe('@skena/recorder 3-site record & replay E2E', () => {
     expect(result.cases[0]?.steps.filter((s) => s.status === 'failed')).toEqual([]);
     expect(result.status).toBe('passed');
   }, 45000);
+
+  it('hardens recorder binding against hostile page step injection while still recording user clicks', async () => {
+    expect(
+      IncomingBindingPayloadSchema.safeParse({
+        token: '0123456789abcdef0123456789abcdef',
+        kind: 'action',
+        keyword: 'launchDesktopApp',
+        snapshot: { tag: 'div', cssPath: 'div', xpath: '/html/body/div' },
+        extraArgs: {},
+      }).success,
+    ).toBe(false);
+
+    expect(
+      IncomingBindingPayloadSchema.safeParse({
+        token: '0123456789abcdef0123456789abcdef',
+        kind: 'action',
+        keyword: 'click',
+        snapshot: { tag: 'button', cssPath: '#b', xpath: '//*[@id="b"]' },
+        extraArgs: { appPath: 'cmd.exe' },
+      }).success,
+    ).toBe(false);
+
+    const session = new RecorderSession();
+    const page = await session.start({ url: `${baseUrl}/site-hostile`, headless: true });
+
+    const probe = await page.evaluate(
+      () =>
+        (globalThis as unknown as { __hostileProbe?: { emitType: string; tokenType: string } })
+          .__hostileProbe,
+    );
+    expect(probe?.tokenType).toBe('undefined');
+
+    // Before legitimate user action, only the initial openBrowser step exists (no forged step!)
+    expect(session.getSteps().map((s) => s.keyword)).toEqual(['openBrowser']);
+
+    await page.click('#legit-btn');
+    await page.waitForTimeout(100);
+    const steps = session.getSteps();
+    await session.stop();
+
+    expect(steps.map((s) => s.keyword)).toEqual(['openBrowser', 'click']);
+    expect(steps.some((s) => s.keyword === 'launchDesktopApp')).toBe(false);
+  }, 30000);
 });
