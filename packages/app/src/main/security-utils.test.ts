@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -63,24 +64,20 @@ describe('@skena/app main-process security guards', () => {
   });
 
   it('locks BrowserWindow top-level navigation to app entrypoint only', () => {
-    const prodHtml = resolve('C:/Program Files/Skena/resources/app.asar/out/renderer/index.html');
+    const prodHtml = resolve(tmpdir(), 'skena-app', 'out', 'renderer', 'index.html');
     const prodUrl = pathToFileURL(prodHtml).href;
+    const otherLocalFileUrl = pathToFileURL(resolve(tmpdir(), 'other-local.html')).href;
 
-    expect(isAllowedWindowNavigation(prodUrl, null, prodHtml, 'win32')).toBe(true);
-    expect(isAllowedWindowNavigation(`${prodUrl}#editor`, null, prodHtml, 'win32')).toBe(true);
-    expect(isAllowedWindowNavigation('https://evil.example.com', null, prodHtml, 'win32')).toBe(
-      false,
-    );
-    expect(isAllowedWindowNavigation('javascript:alert(1)', null, prodHtml, 'win32')).toBe(false);
-    expect(
-      isAllowedWindowNavigation('file:///C:/Windows/System32/calc.exe', null, prodHtml, 'win32'),
-    ).toBe(false);
+    expect(isAllowedWindowNavigation(prodUrl, null, prodHtml)).toBe(true);
+    expect(isAllowedWindowNavigation(`${prodUrl}#editor`, null, prodHtml)).toBe(true);
+    expect(isAllowedWindowNavigation('https://evil.example.com', null, prodHtml)).toBe(false);
+    expect(isAllowedWindowNavigation('javascript:alert(1)', null, prodHtml)).toBe(false);
+    expect(isAllowedWindowNavigation(otherLocalFileUrl, null, prodHtml)).toBe(false);
     expect(
       isAllowedWindowNavigation(
         'http://localhost:5173.evil.com/index.html',
         'http://localhost:5173',
         prodHtml,
-        'win32',
       ),
     ).toBe(false);
     expect(
@@ -88,13 +85,12 @@ describe('@skena/app main-process security guards', () => {
         'http://localhost:5173/index.html',
         'http://localhost:5173',
         prodHtml,
-        'win32',
       ),
     ).toBe(true);
   });
 
   it('restricts external report opening strictly to HTML files inside Reports/', () => {
-    const projectDir = resolve('C:/Projects/DemoSkena');
+    const projectDir = resolve(tmpdir(), 'DemoSkena');
     expect(resolveProjectReportPath(projectDir, 'Reports/run-1/report.html')).toBe(
       join(projectDir, 'Reports', 'run-1', 'report.html'),
     );

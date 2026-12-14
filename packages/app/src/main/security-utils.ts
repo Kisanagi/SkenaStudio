@@ -1,11 +1,12 @@
-import { resolve } from 'node:path';
+import { posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function normalizeTrustPath(
   projectDir: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  const resolved = resolve(projectDir).replace(/[\\/]+$/, '');
+  const pathImpl = platform === 'win32' ? win32 : posix;
+  const resolved = pathImpl.resolve(projectDir).replace(/[\\/]+$/, '');
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
