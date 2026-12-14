@@ -14,6 +14,8 @@ import { SearchModal } from './components/SearchModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { TopToolbar } from './components/TopToolbar.js';
 import { WelcomeModal } from './components/WelcomeModal.js';
+import { useClickRippleEffect } from './lib/useClickRipple.js';
+import { usePanelLayout } from './lib/usePanelLayout.js';
 import { useIdeStore } from './store/useIdeStore.js';
 
 export function App() {
@@ -209,19 +211,35 @@ export function App() {
   }, [activeTabPath, saveTab, undoTab, redoTab, openSearchModal]);
 
   const trusted = isProjectTrusted();
+  const hasTrustBanner = Boolean(project && !trusted);
+
+  useClickRippleEffect();
+  const {
+    layout,
+    activeResizer,
+    effectiveSidebarWidth,
+    effectiveBottomHeight,
+    startSidebarResize,
+    startBottomResize,
+    toggleSidebarCollapsed,
+    resetSidebarWidth,
+    toggleBottomCollapsed,
+    expandBottomPanel,
+    toggleBottomMaximized,
+    resetBottomHeight,
+  } = usePanelLayout(hasTrustBanner);
 
   return (
-    <div
-      className="ide-shell"
-      style={project && !trusted ? { gridTemplateRows: '44px 36px 1fr 240px' } : undefined}
-    >
+    <div className="ide-shell">
       <TopToolbar />
-      {project && !trusted && (
+      {hasTrustBanner && (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            height: 36,
+            flexShrink: 0,
             padding: '0 14px',
             background: 'rgba(245, 158, 11, 0.14)',
             borderBottom: '1px solid var(--warning)',
@@ -247,10 +265,41 @@ export function App() {
         </div>
       )}
       <div className="ide-body">
-        <ProjectExplorer />
+        <div className="sidebar-shell" style={{ width: effectiveSidebarWidth }}>
+          <ProjectExplorer
+            collapsed={layout.sidebarCollapsed}
+            onToggleCollapse={toggleSidebarCollapsed}
+          />
+        </div>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ubah lebar Explorer (klik ganda untuk reset)"
+          title="Seret untuk mengubah lebar Explorer • Klik ganda untuk reset"
+          className={`resize-handle resize-handle-vertical ${activeResizer === 'sidebar' ? 'active' : ''}`}
+          onPointerDown={startSidebarResize}
+          onDoubleClick={resetSidebarWidth}
+        />
         <EditorPane />
       </div>
-      <BottomPanel />
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Ubah tinggi panel Konsol (klik ganda untuk reset)"
+        title="Seret untuk mengubah tinggi panel bawah • Klik ganda untuk reset"
+        className={`resize-handle resize-handle-horizontal ${activeResizer === 'bottom' ? 'active' : ''}`}
+        onPointerDown={startBottomResize}
+        onDoubleClick={resetBottomHeight}
+      />
+      <div className="bottom-panel-shell" style={{ height: effectiveBottomHeight }}>
+        <BottomPanel
+          collapsed={layout.bottomCollapsed}
+          maximized={layout.bottomMaximized}
+          onToggleCollapse={toggleBottomCollapsed}
+          onExpand={expandBottomPanel}
+          onToggleMaximize={toggleBottomMaximized}
+        />
+      </div>
       {showWelcomeModal && <WelcomeModal />}
       {showSettingsModal && <SettingsModal />}
       {showGitModal && <GitModal />}

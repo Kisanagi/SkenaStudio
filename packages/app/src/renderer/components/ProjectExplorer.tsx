@@ -9,6 +9,8 @@ import {
   FileText,
   Folder,
   FolderPlus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Play,
   Plus,
@@ -204,7 +206,13 @@ function TreeItem({
   );
 }
 
-export function ProjectExplorer() {
+export function ProjectExplorer({
+  collapsed = false,
+  onToggleCollapse,
+}: {
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+} = {}) {
   const {
     settings,
     project,
@@ -249,10 +257,34 @@ export function ProjectExplorer() {
     return () => window.removeEventListener('click', closeMenu);
   }, []);
 
+  if (collapsed) {
+    return (
+      <aside className="sidebar-collapsed-rail">
+        <button className="btn-icon" title="Perbesar Explorer" onClick={onToggleCollapse}>
+          <PanelLeftOpen size={15} />
+        </button>
+        <span
+          className="sidebar-collapsed-label"
+          style={{ cursor: 'pointer' }}
+          onClick={onToggleCollapse}
+        >
+          {t(lang, 'explorer')}
+        </span>
+      </aside>
+    );
+  }
+
   if (!project) {
     return (
       <aside className="sidebar">
-        <div className="sidebar-header">{t(lang, 'explorer')}</div>
+        <div className="sidebar-header">
+          <span>{t(lang, 'explorer')}</span>
+          {onToggleCollapse && (
+            <button className="btn-icon" title="Perkecil Explorer" onClick={onToggleCollapse}>
+              <PanelLeftClose size={14} />
+            </button>
+          )}
+        </div>
         <div style={{ padding: 12, color: 'var(--text-secondary)' }}>{t(lang, 'noProject')}</div>
       </aside>
     );
@@ -300,6 +332,11 @@ export function ProjectExplorer() {
           >
             <Plus size={14} />
           </button>
+          {onToggleCollapse && (
+            <button className="btn-icon" title="Perkecil Explorer" onClick={onToggleCollapse}>
+              <PanelLeftClose size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -462,6 +499,7 @@ export function ProjectExplorer() {
 
       {contextMenu && (
         <div
+          className="context-menu"
           style={{
             position: 'fixed',
             top: contextMenu.y,
