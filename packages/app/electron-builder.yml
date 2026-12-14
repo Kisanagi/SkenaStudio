@@ -52,6 +52,7 @@ mac:
 linux:
   icon: build/icon.png
   executableName: skena
+  artifactName: skena-${version}-${arch}.${ext}
   maintainer: Skena Contributors <noreply@skena.dev>
   category: Development
   target:
@@ -64,3 +65,4 @@ linux:
 
 deb:
   packageName: skena
+  artifactName: skena_${version}_${arch}.${ext}
