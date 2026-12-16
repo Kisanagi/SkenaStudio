@@ -1,15 +1,24 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { stepsToTypeScript, typeScriptToSteps } from '@skena/core/script-codec';
 import { validateTestCaseStatic } from '@skena/core/validator';
-import { TestCaseSchema, type TestCase, type TestStep } from '@skena/schema';
+import {
+  TestCaseSchema,
+  TestObjectSchema,
+  type TestCase,
+  type TestObject,
+  type TestStep,
+} from '@skena/schema';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
   Bug,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
+  Download,
   FileJson,
   GripVertical,
   Pause,
@@ -21,10 +30,28 @@ import {
   StepForward,
   Table2,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeywordMeta } from '../../../shared/ipc.js';
+import type { KeywordMeta, TreeNode } from '../../../shared/ipc.js';
+import {
+  suggestedPythonFilename,
+  testCaseToPythonPlaywright,
+  type PythonExportStyle,
+} from '../../lib/python-playwright-exporter.js';
 import { useIdeStore } from '../../store/useIdeStore.js';
+
+function collectObjectFilePaths(nodes: readonly TreeNode[]): string[] {
+  const result: string[] = [];
+  for (const node of nodes) {
+    if (node.kind === 'file' && node.name.endsWith('.obj.json')) {
+      result.push(node.relPath);
+    } else if (node.children) {
+      result.push(...collectObjectFilePaths(node.children));
+    }
+  }
+  return result;
+}
 
 interface Props {
   relPath: string;
@@ -257,6 +284,10 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
   const [syncMessage, setSyncMessage] = useState<{ kind: 'ok' | 'warn'; text: string } | null>(
     null,
   );
+  const [showPythonExport, setShowPythonExport] = useState(false);
+  const [pythonExportStyle, setPythonExportStyle] = useState<PythonExportStyle>('pytest');
+  const [exportedObjects, setExportedObjects] = useState<Record<string, TestObject>>({});
+  const [copiedPython, setCopiedPython] = useState(false);
   const completionDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   const allKeywords = useMemo(() => {
@@ -312,6 +343,82 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
     if (!parsed.ok) return;
     const next = updater(parsed.data);
     onChange(`${JSON.stringify(next, null, 2)}\n`);
+  };
+
+  const openPythonExportModal = async () => {
+    setCopiedPython(false);
+    const loaded: Record<string, TestObject> = {};
+    const api = window.skena;
+    if (project && api) {
+      const objPaths = collectObjectFilePaths(project.tree);
+      await Promise.all(
+        objPaths.map(async (objRelPath) => {
+          try {
+            const readRes = await api.readFile({
+              projectDir: project.rootDir,
+              relPath: objRelPath,
+            });
+            if (!readRes.ok || !readRes.data) return;
+            const res = TestObjectSchema.safeParse(JSON.parse(readRes.data));
+            if (res.success) loaded[res.data.id] = res.data;
+          } catch {
+            // Skip malformed object files
+          }
+        }),
+      );
+    }
+    for (const tab of useIdeStore.getState().openTabs) {
+      if (tab.relPath.endsWith('.obj.json')) {
+        try {
+          const res = TestObjectSchema.safeParse(JSON.parse(tab.content));
+          if (res.success) loaded[res.data.id] = res.data;
+        } catch {
+          // Ignore unsaved invalid JSON tab
+        }
+      }
+    }
+    setExportedObjects(loaded);
+    setShowPythonExport(true);
+  };
+
+  const pythonExportCode = useMemo(() => {
+    if (!parsed.ok || !showPythonExport) return '';
+    let effectiveCase = parsed.data;
+    if ((viewMode === 'script' || parsed.data.mode === 'script') && parsed.data.script) {
+      const converted = typeScriptToSteps(parsed.data.script);
+      if (converted.ok && converted.steps.length > 0) {
+        effectiveCase = { ...parsed.data, steps: converted.steps };
+      }
+    }
+    return testCaseToPythonPlaywright(effectiveCase, exportedObjects, { style: pythonExportStyle });
+  }, [parsed, showPythonExport, viewMode, exportedObjects, pythonExportStyle]);
+
+  const pythonExportFilename = parsed.ok
+    ? suggestedPythonFilename(parsed.data.name || parsed.data.id)
+    : 'test_case.py';
+
+  const copyPythonCode = async () => {
+    if (!pythonExportCode) return;
+    try {
+      await navigator.clipboard.writeText(pythonExportCode);
+      setCopiedPython(true);
+      window.setTimeout(() => setCopiedPython(false), 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
+  const downloadPythonFile = () => {
+    if (!pythonExportCode) return;
+    const blob = new Blob([pythonExportCode], { type: 'text/x-python;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = pythonExportFilename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   };
 
   const toggleSelectStep = (stepId: string) => {
@@ -541,6 +648,13 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
                     <CheckCircle2 size={13} /> Valid
                   </>
                 )}
+              </button>
+              <button
+                className="btn"
+                title="Export Test Case ini ke script Python Playwright (.py)"
+                onClick={() => void openPythonExportModal()}
+              >
+                <Download size={13} /> Export Python (.py)
               </button>
             </>
           )}
@@ -1042,6 +1156,89 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {showPythonExport && parsed.ok && (
+        <div className="modal-backdrop" onClick={() => setShowPythonExport(false)}>
+          <div
+            className="modal"
+            style={{ width: 760, maxWidth: '94vw' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 12,
+              }}
+            >
+              <h2 style={{ margin: 0 }}>Export Python Playwright ({pythonExportFilename})</h2>
+              <button className="btn-icon" onClick={() => setShowPythonExport(false)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginBottom: 10,
+              }}
+            >
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  className={`btn ${pythonExportStyle === 'pytest' ? 'btn-primary' : ''}`}
+                  onClick={() => setPythonExportStyle('pytest')}
+                >
+                  pytest-playwright (Recommended)
+                </button>
+                <button
+                  className={`btn ${pythonExportStyle === 'standalone' ? 'btn-primary' : ''}`}
+                  onClick={() => setPythonExportStyle('standalone')}
+                >
+                  Standalone (sync_playwright)
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="btn" onClick={() => void copyPythonCode()}>
+                  {copiedPython ? <Check size={13} /> : <Copy size={13} />}
+                  {copiedPython ? 'Tersalin' : 'Copy Code'}
+                </button>
+                <button className="btn btn-primary" onClick={downloadPythonFile}>
+                  <Download size={13} /> Simpan .py
+                </button>
+              </div>
+            </div>
+
+            <div style={{ height: 380, border: '1px solid var(--border)', borderRadius: 6 }}>
+              <Editor
+                height="100%"
+                language="python"
+                theme={settings.theme === 'dark' ? 'vs-dark' : 'light'}
+                value={pythonExportCode}
+                options={{
+                  readOnly: true,
+                  minimap: { enabled: false },
+                  fontSize: 13,
+                  tabSize: 4,
+                }}
+              />
+            </div>
+
+            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-secondary)' }}>
+              Cara jalankan:{' '}
+              <code>
+                {pythonExportStyle === 'pytest'
+                  ? `pip install pytest-playwright && playwright install && pytest ${pythonExportFilename}`
+                  : `pip install playwright && playwright install && python ${pythonExportFilename}`}
+              </code>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -282,7 +282,7 @@ export function parseCurlCommand(raw: string): ParsedCurlResult | null {
       url = tokens[++i]!;
       continue;
     }
-    if (!token.startsWith('-') && !url && /^https?:\/\//i.test(token)) {
+    if (!token.startsWith('-') && !url && /^(https?:\/\/|\$\{)/i.test(token)) {
       url = token;
     }
   }

@@ -28,7 +28,13 @@ export function useClickRippleEffect() {
 
       const interactive = rawTarget.closest(INTERACTIVE_SELECTOR);
       if (!(interactive instanceof HTMLElement)) return;
-      if (interactive.matches(':disabled') || interactive.dataset.noRipple === 'true') return;
+      if (
+        interactive.matches(':disabled') ||
+        interactive.dataset.noRipple === 'true' ||
+        Boolean(interactive.closest('.monaco-editor'))
+      ) {
+        return;
+      }
 
       const rect = interactive.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
