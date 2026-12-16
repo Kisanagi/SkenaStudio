@@ -354,4 +354,47 @@ describe('@skena/plugin-api + data-driven + checkpoint + parallel', () => {
     expect(evaluatePath(sample, '$.prototype')).toBeUndefined();
     expect(evaluatePath(sample, '$.user.toString')).toBeUndefined();
   });
+
+  it('auto-applies Content-Type: application/json for valid REST JSON body only when unset', async () => {
+    const { executeApiRequest } = await import('./client.js');
+    const seenContentTypes: Array<string | undefined> = [];
+
+    const srv = createServer((req, res) => {
+      seenContentTypes.push(req.headers['content-type']);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+
+    try {
+      await executeApiRequest({
+        id: 'auto-json',
+        name: 'auto-json',
+        protocol: 'rest',
+        method: 'POST',
+        url: `http://127.0.0.1:${port}/test`,
+        headers: {},
+        auth: { type: 'none' },
+        body: '{"from":"KIX","to":"NRT"}',
+      });
+
+      await executeApiRequest({
+        id: 'custom-ct',
+        name: 'custom-ct',
+        protocol: 'rest',
+        method: 'POST',
+        url: `http://127.0.0.1:${port}/test`,
+        headers: { 'Content-Type': 'application/vnd.api+json' },
+        auth: { type: 'none' },
+        body: '{"from":"KIX","to":"NRT"}',
+      });
+
+      expect(seenContentTypes[0]).toBe('application/json');
+      expect(seenContentTypes[1]).toBe('application/vnd.api+json');
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
 });

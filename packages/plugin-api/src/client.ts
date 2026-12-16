@@ -36,8 +36,24 @@ export async function executeApiRequest(
     headers[resolved.auth.headerName] = resolved.auth.value;
   }
 
-  if (resolved.protocol === 'soap' && !headers['Content-Type'] && !headers['content-type']) {
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
+  if (resolved.protocol === 'soap' && !hasContentType) {
     headers['Content-Type'] = 'text/xml; charset=utf-8';
+  } else if (
+    resolved.protocol === 'rest' &&
+    !hasContentType &&
+    !['GET', 'HEAD'].includes(resolved.method) &&
+    resolved.body
+  ) {
+    const trimmedBody = resolved.body.trim();
+    if (trimmedBody.startsWith('{') || trimmedBody.startsWith('[')) {
+      try {
+        JSON.parse(trimmedBody);
+        headers['Content-Type'] = 'application/json';
+      } catch {
+        // Leave Content-Type unset for non-JSON payloads.
+      }
+    }
   }
 
   const start = Date.now();
