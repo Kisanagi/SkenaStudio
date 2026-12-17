@@ -47,4 +47,44 @@ describe('@skena/recorder selector generator', () => {
       }),
     ).toBe('btnSignInNow');
   });
+
+  it('prioritizes custom test attributes like data-qa and penalizes non-unique selectors', () => {
+    const selectors = generateSelectors({
+      tag: 'input',
+      customTestAttr: { name: 'data-qa', value: 'login-email' },
+      name: 'email',
+      placeholder: 'Email Address',
+      cssPath: 'form:nth-of-type(1) > input:nth-of-type(1)',
+      xpath: '/html[1]/body[1]/form[1]/input[1]',
+      frameSelector: null,
+      matchCounts: {
+        customTestAttr: 1,
+        placeholder: 3,
+        name: 2,
+        cssPath: 1,
+      },
+    });
+
+    expect(selectors[0]).toEqual({
+      type: 'css',
+      value: '[data-qa="login-email"]',
+      score: 0.97,
+    });
+    expect(selectors[1]?.value).toBe('form:nth-of-type(1) > input:nth-of-type(1)');
+    expect(selectors[2]?.type).toBe('xpath');
+
+    const placeholderCandidate = selectors.find((s) => s.type === 'placeholder');
+    const nameCandidate = selectors.find((s) => s.value === "input[name='email']");
+    expect(placeholderCandidate!.score).toBeLessThan(0.5);
+    expect(nameCandidate!.score).toBeLessThan(0.5);
+
+    expect(
+      suggestObjectId({
+        tag: 'input',
+        customTestAttr: { name: 'data-qa', value: 'login-email' },
+        name: 'email',
+        frameSelector: null,
+      }),
+    ).toBe('inputLoginEmail');
+  });
 });

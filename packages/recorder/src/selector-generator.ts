@@ -1,10 +1,28 @@
 import type { SelectorCandidate } from '@skena/schema';
 import { z } from 'zod';
 
+export const MatchCountsSchema = z.object({
+  testId: z.number().int().min(0).optional(),
+  customTestAttr: z.number().int().min(0).optional(),
+  id: z.number().int().min(0).optional(),
+  role: z.number().int().min(0).optional(),
+  label: z.number().int().min(0).optional(),
+  placeholder: z.number().int().min(0).optional(),
+  name: z.number().int().min(0).optional(),
+  cssPath: z.number().int().min(0).optional(),
+  text: z.number().int().min(0).optional(),
+});
+
 export const ElementSnapshotSchema = z.object({
   tag: z.string().min(1),
   id: z.string().optional(),
   testId: z.string().optional(),
+  customTestAttr: z
+    .object({
+      name: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+      value: z.string().min(1),
+    })
+    .optional(),
   name: z.string().optional(),
   role: z.string().optional(),
   ariaLabel: z.string().optional(),
@@ -15,6 +33,7 @@ export const ElementSnapshotSchema = z.object({
   xpath: z.string().optional(),
   frameSelector: z.string().nullable().default(null),
   inputType: z.string().optional(),
+  matchCounts: MatchCountsSchema.optional(),
 });
 
 export type ElementSnapshot = z.infer<typeof ElementSnapshotSchema>;
@@ -30,7 +49,18 @@ export function isLikelyDynamicId(id: string): boolean {
 }
 
 function escapeSingleQuotes(val: string): string {
-  return val.replace(/'/g, "\\'");
+  return val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function escapeDoubleQuotes(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function adjustScoreForUniqueness(score: number, matchCount?: number): number {
+  if (matchCount !== undefined && matchCount > 1) {
+    return Math.round(Math.min(score * 0.35, 0.35) * 100) / 100;
+  }
+  return score;
 }
 
 function inferRole(snap: ElementSnapshot): string | undefined {
@@ -61,8 +91,22 @@ export function generateSelectors(snapshot: ElementSnapshot): SelectorCandidate[
     candidates.push(candidate);
   };
 
+  const counts = snapshot.matchCounts;
+
   if (snapshot.testId) {
-    push({ type: 'testid', value: snapshot.testId, score: 0.98 });
+    push({
+      type: 'testid',
+      value: snapshot.testId,
+      score: adjustScoreForUniqueness(0.98, counts?.testId),
+    });
+  }
+
+  if (snapshot.customTestAttr) {
+    push({
+      type: 'css',
+      value: `[${snapshot.customTestAttr.name}="${escapeDoubleQuotes(snapshot.customTestAttr.value)}"]`,
+      score: adjustScoreForUniqueness(0.97, counts?.customTestAttr),
+    });
   }
 
   const role = inferRole(snapshot);
@@ -71,7 +115,7 @@ export function generateSelectors(snapshot: ElementSnapshot): SelectorCandidate[
     push({
       type: 'role',
       value: `${role}[name='${escapeSingleQuotes(accessibleName)}']`,
-      score: 0.95,
+      score: adjustScoreForUniqueness(0.95, counts?.role),
     });
   }
 
@@ -80,32 +124,48 @@ export function generateSelectors(snapshot: ElementSnapshot): SelectorCandidate[
     push({
       type: 'id',
       value: snapshot.id,
-      score: dynamic ? 0.55 : 0.9,
+      score: adjustScoreForUniqueness(dynamic ? 0.55 : 0.9, counts?.id),
     });
   }
 
   if (snapshot.labelText && snapshot.labelText.trim().length <= 60) {
-    push({ type: 'label', value: snapshot.labelText.trim(), score: 0.86 });
+    push({
+      type: 'label',
+      value: snapshot.labelText.trim(),
+      score: adjustScoreForUniqueness(0.86, counts?.label),
+    });
   }
 
   if (snapshot.placeholder && snapshot.placeholder.trim().length <= 60) {
-    push({ type: 'placeholder', value: snapshot.placeholder.trim(), score: 0.84 });
+    push({
+      type: 'placeholder',
+      value: snapshot.placeholder.trim(),
+      score: adjustScoreForUniqueness(0.84, counts?.placeholder),
+    });
   }
 
   if (snapshot.name) {
     push({
       type: 'css',
       value: `${snapshot.tag.toLowerCase()}[name='${escapeSingleQuotes(snapshot.name)}']`,
-      score: 0.82,
+      score: adjustScoreForUniqueness(0.82, counts?.name),
     });
   }
 
   if (snapshot.cssPath) {
-    push({ type: 'css', value: snapshot.cssPath, score: 0.72 });
+    push({
+      type: 'css',
+      value: snapshot.cssPath,
+      score: adjustScoreForUniqueness(0.72, counts?.cssPath),
+    });
   }
 
   if (snapshot.text && snapshot.text.trim().length > 0 && snapshot.text.trim().length <= 50) {
-    push({ type: 'text', value: snapshot.text.trim(), score: 0.68 });
+    push({
+      type: 'text',
+      value: snapshot.text.trim(),
+      score: adjustScoreForUniqueness(0.68, counts?.text),
+    });
   }
 
   if (snapshot.xpath) {
@@ -134,6 +194,7 @@ export function suggestObjectId(snapshot: ElementSnapshot): string {
 
   const rawLabel =
     snapshot.testId ||
+    snapshot.customTestAttr?.value ||
     snapshot.id ||
     snapshot.name ||
     snapshot.ariaLabel ||

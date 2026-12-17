@@ -65,6 +65,31 @@ const SITE_HOSTILE = `<!doctype html><html><body>
   </script>
 </body></html>`;
 
+const SITE_AMBIGUOUS = `<!doctype html><html><body>
+  <section class="login-form">
+    <form>
+      <input type="email" name="email" data-qa="login-email" placeholder="Email Address" />
+      <input type="password" name="password" data-qa="login-password" placeholder="Password" />
+      <button type="button" data-qa="login-button" onclick="document.getElementById('login-res').textContent='Logged:'+document.querySelector('[data-qa=login-email]').value">Login</button>
+    </form>
+  </section>
+  <section class="signup-form">
+    <form>
+      <input type="email" name="email" data-qa="signup-email" placeholder="Email Address" />
+      <button type="button" data-qa="signup-button">Signup</button>
+    </form>
+  </section>
+  <footer>
+    <input type="email" id="susbscribe_email" placeholder="Your email address" />
+  </footer>
+  <div class="products">
+    <div class="card"><a href="#p1" onclick="document.getElementById('cart-res').textContent='p1'">Add to cart</a></div>
+    <div class="card"><a href="#p2" onclick="document.getElementById('cart-res').textContent='p2'">Add to cart</a></div>
+  </div>
+  <div id="login-res"></div>
+  <div id="cart-res"></div>
+</body></html>`;
+
 beforeAll(async () => {
   server = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -74,6 +99,7 @@ beforeAll(async () => {
     else if (req.url === '/site3') res.end(SITE_3_MAIN);
     else if (req.url === '/site3-tab') res.end(SITE_3_TAB);
     else if (req.url === '/site-hostile') res.end(SITE_HOSTILE);
+    else if (req.url === '/site-ambiguous') res.end(SITE_AMBIGUOUS);
     else res.end('<h1>Not Found</h1>');
   });
 
@@ -256,4 +282,32 @@ describe('@skena/recorder 3-site record & replay E2E', () => {
     expect(steps.map((s) => s.keyword)).toEqual(['openBrowser', 'click']);
     expect(steps.some((s) => s.keyword === 'launchDesktopApp')).toBe(false);
   }, 30000);
+
+  it('Site Ambiguous (data-qa + duplicate placeholders/buttons): records unique selectors and replays without strict mode errors', async () => {
+    const session = new RecorderSession();
+    const page = await session.start({ url: `${baseUrl}/site-ambiguous`, headless: true });
+
+    await page.fill('[data-qa="login-email"]', 'user@example.com');
+    await page.fill('[data-qa="login-password"]', 'secret');
+    await page.click('[data-qa="login-button"]');
+    await page.click('.products .card:nth-of-type(2) a');
+    await page.waitForTimeout(100);
+
+    const steps = session.getSteps();
+    await session.stop();
+
+    expect(steps.map((s) => s.keyword)).toEqual([
+      'openBrowser',
+      'setText',
+      'setText',
+      'click',
+      'click',
+    ]);
+    expect(steps[1]?.objectCandidate?.selectors[0]?.value).toBe('[data-qa="login-email"]');
+    expect(steps[1]?.objectCandidate?.suggestedId).toBe('inputLoginEmail');
+
+    const result = await replayRecordedSteps('Site Ambiguous', steps);
+    expect(result.cases[0]?.steps.filter((s) => s.status === 'failed')).toEqual([]);
+    expect(result.status).toBe('passed');
+  }, 45000);
 });

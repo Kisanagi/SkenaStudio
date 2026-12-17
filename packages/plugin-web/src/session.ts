@@ -303,12 +303,146 @@ export function resolveTargetLocator(ctx: ExecutionContext, target: TargetArgs):
   return root.locator(target.selector!);
 }
 
+export interface ResolveLocatorOptions {
+  timeoutMs?: number;
+  requireVisible?: boolean;
+}
+
+const HOVER_REVEAL_TIMEOUT_MS = 2000;
+const MAX_HOVER_ANCESTOR_DEPTH = 4;
+
+async function isEffectivelyVisible(locator: Locator): Promise<boolean> {
+  const visible = await locator.isVisible().catch(() => false);
+  if (!visible) return false;
+  return await locator
+    .evaluate((el) => {
+      interface DomRectLike {
+        left: number;
+        right: number;
+        top: number;
+        bottom: number;
+        width: number;
+        height: number;
+      }
+      interface DomElLike {
+        getBoundingClientRect(): DomRectLike;
+        parentElement: DomElLike | null;
+      }
+      interface StyleLike {
+        display: string;
+        visibility: string;
+        opacity: string;
+        overflowX: string;
+        overflowY: string;
+      }
+      const g = globalThis as unknown as {
+        document?: { documentElement?: DomElLike };
+        getComputedStyle?: (node: DomElLike) => StyleLike;
+      };
+      if (!g.getComputedStyle) return true;
+      const target = el as unknown as DomElLike;
+      const elRect = target.getBoundingClientRect();
+      if (elRect.width <= 0 || elRect.height <= 0) return false;
+      const cx = elRect.left + elRect.width / 2;
+      const cy = elRect.top + elRect.height / 2;
+      let current: DomElLike | null = target;
+      while (current && current !== g.document?.documentElement) {
+        const style = g.getComputedStyle(current);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number(style.opacity) === 0
+        ) {
+          return false;
+        }
+        if (current !== target) {
+          const clipX = style.overflowX === 'hidden' || style.overflowX === 'clip';
+          const clipY = style.overflowY === 'hidden' || style.overflowY === 'clip';
+          if (clipX || clipY) {
+            const pRect = current.getBoundingClientRect();
+            if (pRect.width <= 0 || pRect.height <= 0) return false;
+            if (clipX && (cx < pRect.left || cx > pRect.right)) return false;
+            if (clipY && (cy < pRect.top || cy > pRect.bottom)) return false;
+          }
+        }
+        current = current.parentElement;
+      }
+      return true;
+    })
+    .catch(() => false);
+}
+
+async function waitUntilEffectivelyVisible(locator: Locator, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isEffectivelyVisible(locator)) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return await isEffectivelyVisible(locator);
+}
+
+async function tryRevealByHoveringAncestor(locator: Locator): Promise<boolean> {
+  for (let depth = 1; depth <= MAX_HOVER_ANCESTOR_DEPTH; depth++) {
+    const ancestor = locator.locator(`xpath=${Array(depth).fill('..').join('/')}`);
+    const tag = await ancestor.evaluate((el) => el.tagName?.toUpperCase() ?? '').catch(() => '');
+    if (!tag || tag === 'BODY' || tag === 'HTML') {
+      break;
+    }
+    const ancestorVisible = await isEffectivelyVisible(ancestor);
+    if (!ancestorVisible) {
+      continue;
+    }
+    await ancestor.hover({ timeout: HOVER_REVEAL_TIMEOUT_MS }).catch(() => undefined);
+    const revealed = await waitUntilEffectivelyVisible(locator, HOVER_REVEAL_TIMEOUT_MS);
+    if (revealed) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function recordHealing(
+  ctx: ExecutionContext,
+  objectId: string,
+  primary: SelectorCandidate,
+  fallback: SelectorCandidate,
+  reason: string,
+): void {
+  const timestamp = new Date().toISOString();
+  ctx.healedSelectors.push({
+    objectId,
+    originalSelector: primary,
+    healedSelector: fallback,
+    timestamp,
+  });
+  ctx.emit({
+    type: 'step:healed',
+    timestamp,
+    objectId,
+    originalType: primary.type,
+    originalValue: primary.value,
+    healedType: fallback.type,
+    healedValue: fallback.value,
+  });
+  ctx.log(
+    'warn',
+    `[Self-Heal] Object "${objectId}": ${primary.type}="${primary.value}" ${reason} -> healed with ${fallback.type}="${fallback.value}"`,
+  );
+}
+
 export async function resolveTargetLocatorWithHealing(
   ctx: ExecutionContext,
   target: TargetArgs,
-  timeoutMs?: number,
+  timeoutOrOptions?: number | ResolveLocatorOptions,
 ): Promise<Locator> {
   const session = getWebSession(ctx);
+  const options: ResolveLocatorOptions =
+    typeof timeoutOrOptions === 'number'
+      ? { timeoutMs: timeoutOrOptions }
+      : (timeoutOrOptions ?? {});
+  const requireVisible = options.requireVisible ?? false;
 
   if (!target.objectId) {
     const root: Page | FrameLocator = session.activeFrame ?? session.page;
@@ -326,14 +460,33 @@ export async function resolveTargetLocatorWithHealing(
     : (session.activeFrame ?? session.page);
 
   const primaryLocator = candidateToLocator(root, primary);
-  if (!ctx.selfHealing || selectors.length <= 1) {
+  if (!ctx.selfHealing) {
     return primaryLocator;
   }
 
-  const probeTimeout = Math.min(timeoutMs ?? ctx.defaultTimeoutMs, SELF_HEAL_PROBE_TIMEOUT_MS);
+  const probeTimeout = Math.min(
+    options.timeoutMs ?? ctx.defaultTimeoutMs,
+    SELF_HEAL_PROBE_TIMEOUT_MS,
+  );
+  let primaryFailureReason = 'failed';
+  let hiddenUniqueFallback: {
+    candidate: SelectorCandidate;
+    locator: Locator;
+    isPrimary: boolean;
+  } | null = null;
+
   try {
     await primaryLocator.first().waitFor({ state: 'attached', timeout: probeTimeout });
-    return primaryLocator;
+    const primaryCount = await primaryLocator.count();
+    if (primaryCount === 1) {
+      if (!requireVisible || (await isEffectivelyVisible(primaryLocator))) {
+        return primaryLocator;
+      }
+      hiddenUniqueFallback = { candidate: primary, locator: primaryLocator, isPrimary: true };
+      primaryFailureReason = 'hidden (not visible)';
+    } else {
+      primaryFailureReason = `ambiguous (matched ${primaryCount} elements)`;
+    }
   } catch {
     // Primary selector failed; try fallback candidates in descending score order.
   }
@@ -342,29 +495,43 @@ export async function resolveTargetLocatorWithHealing(
     const fallbackLocator = candidateToLocator(root, fallback);
     try {
       await fallbackLocator.first().waitFor({ state: 'attached', timeout: probeTimeout });
-      const timestamp = new Date().toISOString();
-      ctx.healedSelectors.push({
-        objectId: object.id,
-        originalSelector: primary,
-        healedSelector: fallback,
-        timestamp,
-      });
-      ctx.emit({
-        type: 'step:healed',
-        timestamp,
-        objectId: object.id,
-        originalType: primary.type,
-        originalValue: primary.value,
-        healedType: fallback.type,
-        healedValue: fallback.value,
-      });
-      ctx.log(
-        'warn',
-        `[Self-Heal] Object "${object.id}": ${primary.type}="${primary.value}" failed -> healed with ${fallback.type}="${fallback.value}"`,
-      );
-      return fallbackLocator;
+      const fallbackCount = await fallbackLocator.count();
+      if (fallbackCount !== 1) {
+        continue;
+      }
+      if (!requireVisible || (await isEffectivelyVisible(fallbackLocator))) {
+        recordHealing(ctx, object.id, primary, fallback, primaryFailureReason);
+        return fallbackLocator;
+      }
+      if (!hiddenUniqueFallback) {
+        hiddenUniqueFallback = { candidate: fallback, locator: fallbackLocator, isPrimary: false };
+      }
     } catch {
       // Try next fallback candidate.
+    }
+  }
+
+  if (requireVisible && hiddenUniqueFallback) {
+    const revealed = await tryRevealByHoveringAncestor(hiddenUniqueFallback.locator);
+    if (revealed) {
+      if (!hiddenUniqueFallback.isPrimary) {
+        recordHealing(
+          ctx,
+          object.id,
+          primary,
+          hiddenUniqueFallback.candidate,
+          primaryFailureReason,
+        );
+      }
+      ctx.log(
+        'warn',
+        `[Self-Heal] Object "${object.id}": hovered visible ancestor to reveal hidden target element`,
+      );
+      return hiddenUniqueFallback.locator;
+    }
+    if (!hiddenUniqueFallback.isPrimary) {
+      recordHealing(ctx, object.id, primary, hiddenUniqueFallback.candidate, primaryFailureReason);
+      return hiddenUniqueFallback.locator;
     }
   }
 

@@ -19,7 +19,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
     description: 'Click an element',
     argsSchema: TargetArgsSchema,
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.click();
       return { status: 'passed' };
     },
@@ -30,7 +30,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
     description: 'Double-click an element',
     argsSchema: TargetArgsSchema,
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.dblclick();
       return { status: 'passed' };
     },
@@ -46,7 +46,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       if (args.clear) {
         await locator.fill(args.text);
       } else {
@@ -65,7 +65,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.press(args.keys);
       return { status: 'passed' };
     },
@@ -82,7 +82,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       if (args.value !== undefined) {
         await locator.selectOption({ value: args.value });
       } else if (args.label !== undefined) {
@@ -101,7 +101,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
     description: 'Check a checkbox or radio button',
     argsSchema: TargetArgsSchema,
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.check();
       return { status: 'passed' };
     },
@@ -112,7 +112,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
     description: 'Uncheck a checkbox',
     argsSchema: TargetArgsSchema,
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.uncheck();
       return { status: 'passed' };
     },
@@ -123,7 +123,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
     description: 'Hover pointer over an element',
     argsSchema: TargetArgsSchema,
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, { requireVisible: true });
       await locator.hover();
       return { status: 'passed' };
     },

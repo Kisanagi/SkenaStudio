@@ -33,7 +33,10 @@ export const verificationKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, {
+        requireVisible: true,
+        timeoutMs: args.timeoutMs,
+      });
       await locator.waitFor({ state: 'visible', timeout: args.timeoutMs ?? ctx.defaultTimeoutMs });
       return { status: 'passed' };
     },
@@ -50,7 +53,10 @@ export const verificationKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, {
+        requireVisible: true,
+        timeoutMs: args.timeoutMs,
+      });
       await locator.waitFor({ state: 'visible', timeout: args.timeoutMs ?? ctx.defaultTimeoutMs });
       const actual = (await locator.innerText()).trim();
       const matched = args.exact ? actual === args.expected : actual.includes(args.expected);
@@ -118,7 +124,10 @@ export const verificationKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const locator = await resolveTargetLocatorWithHealing(ctx, args);
+      const locator = await resolveTargetLocatorWithHealing(ctx, args, {
+        requireVisible: true,
+        timeoutMs: args.timeoutMs,
+      });
       await locator.waitFor({ state: 'visible', timeout: args.timeoutMs ?? ctx.defaultTimeoutMs });
       return { status: 'passed' };
     },
