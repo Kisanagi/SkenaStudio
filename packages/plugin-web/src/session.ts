@@ -17,6 +17,7 @@ import { resolveGridTarget } from './grid.js';
 
 const WEB_SESSION_KEY = 'web:session';
 const SELF_HEAL_PROBE_TIMEOUT_MS = 2500;
+let harSequence = 0;
 
 export interface NetworkLogEntry {
   method: string;
@@ -112,7 +113,7 @@ export async function openWebSession(ctx: ExecutionContext): Promise<WebSession>
   if (ctx.recordHar) {
     const harDir = join(ctx.reportDir, 'har');
     await mkdir(harDir, { recursive: true });
-    harPath = join(harDir, `network_${Date.now()}.har`);
+    harPath = join(harDir, `network_${Date.now()}_${++harSequence}.har`);
   }
 
   const contextOptions: Parameters<Browser['newContext']>[0] = {};
@@ -249,10 +250,12 @@ export async function closeWebSession(ctx: ExecutionContext): Promise<void> {
   await session.browser.close();
 }
 
-function parseRoleSelector(value: string): { role: string; name?: string } {
-  const match = /^([a-zA-Z0-9_-]+)\s*\[\s*name\s*=\s*['"](.+?)['"]\s*\]$/.exec(value.trim());
+export function parseRoleSelector(value: string): { role: string; name?: string } {
+  const match = /^([a-zA-Z0-9_-]+)\s*\[\s*name\s*=\s*(['"])((?:\\.|(?!\2).)*)\2\s*\]$/.exec(
+    value.trim(),
+  );
   if (match?.[1]) {
-    return { role: match[1], name: match[2] };
+    return { role: match[1], name: match[3]?.replace(/\\(['"\\])/g, '$1') };
   }
   return { role: value.trim() };
 }

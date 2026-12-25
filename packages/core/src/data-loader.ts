@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { extname, resolve } from 'node:path';
+import { extname } from 'node:path';
 import { parse as parseCsv } from 'csv-parse/sync';
 import ExcelJS from 'exceljs';
+import { safeResolve } from './path-safety.js';
 
 export type DataRow = Record<string, string | number | boolean>;
 
@@ -73,7 +74,7 @@ export async function loadTestData(
   relPath: string,
   sheetName?: string,
 ): Promise<DataRow[]> {
-  const fullPath = resolve(projectDir, relPath);
+  const fullPath = safeResolve(projectDir, relPath, 'Test Data filePath');
   const ext = extname(fullPath).toLowerCase();
   if (ext === '.csv') {
     return loadCsvData(fullPath);

@@ -11,6 +11,7 @@ export * from './integrations/notifications.js';
 export * from './integrations/trackers.js';
 export * from './listeners.js';
 export * from './object-resolver.js';
+export * from './path-safety.js';
 export * from './plugin-sdk.js';
 export * from './project-loader.js';
 export * from './project-validator.js';

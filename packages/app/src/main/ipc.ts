@@ -169,6 +169,14 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     }
   };
 
+  const assertActiveProjectTrusted = async (projectDir?: string | null): Promise<void> => {
+    const dir = projectDir || activeProjectDir;
+    if (!dir) {
+      throw new Error('Buka proyek terlebih dahulu dan aktifkan Trust Project.');
+    }
+    await assertProjectTrusted(dir);
+  };
+
   const notifyProjectChanged = () => {
     const win = getMainWindow();
     if (win && !win.isDestroyed()) {
@@ -521,6 +529,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   handleSecure(IpcChannels.INTEGRATIONS_PUBLISH_TRACKER, async (_ev, raw: unknown) => {
     try {
       const req = PublishTrackerRequestSchema.parse(raw);
+      await assertActiveProjectTrusted(req.projectDir);
       const res = await publishReportToTracker(req.projectDir, req.reportRelPath);
       return SimpleResultSchema.parse(
         res.ok ? { ok: true, data: res.message } : { ok: false, error: res.message },
@@ -600,8 +609,9 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     }
   });
 
-  handleSecure(IpcChannels.RECORDER_START, (_ev, raw: unknown) => {
+  handleSecure(IpcChannels.RECORDER_START, async (_ev, raw: unknown) => {
     try {
+      await assertActiveProjectTrusted();
       const req = StartRecorderRequestSchema.parse(raw);
       recorder.start(req, (event) => {
         const win = getMainWindow();
@@ -856,6 +866,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   handleSecure(IpcChannels.MOBILE_INSPECT, async (_ev, raw: unknown) => {
     let client: AppiumClient | null = null;
     try {
+      await assertActiveProjectTrusted();
       const req = MobileInspectRequestSchema.parse(raw);
       client = new AppiumClient(req.serverUrl);
       await client.createSession({
@@ -886,9 +897,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
 
   handleSecure(IpcChannels.DESKTOP_INSPECT, async (_ev, raw: unknown) => {
     try {
-      if (activeProjectDir) {
-        await assertProjectTrusted(activeProjectDir);
-      }
+      await assertActiveProjectTrusted();
       const req = DesktopInspectRequestSchema.parse(raw);
       if (desktopClient) {
         await desktopClient.stop();

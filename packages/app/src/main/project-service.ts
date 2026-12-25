@@ -1,11 +1,16 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { discoverCustomKeywordMetadata, loadProject, loadTestData } from '@skena/core';
+import {
+  discoverCustomKeywordMetadata,
+  initProject,
+  loadProject,
+  loadTestData,
+  safeResolve,
+} from '@skena/core';
 import {
   ApiRequestSchema,
   ProfileSchema,
-  ProjectConfigSchema,
   TestCaseSchema,
   TestObjectSchema,
   TestSuiteCollectionSchema,
@@ -25,18 +30,12 @@ import type {
 } from '../shared/ipc.js';
 import { slugify } from '../shared/slug.js';
 
+export { safeResolve };
+
 const WATCH_DEBOUNCE_MS = 300;
 const HEALED_SELECTOR_SCORE = 0.99;
 const DEMOTED_SELECTOR_CAP = 0.85;
-
-export function safeResolve(projectDir: string, relPath: string): string {
-  const root = resolve(projectDir);
-  const full = resolve(root, relPath);
-  if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
-    throw new Error('Path traversal is not allowed');
-  }
-  return full;
-}
+const REPICK_FALLBACK_CAP = 0.45;
 
 function detectCategory(relPath: string): TreeNode['category'] {
   const norm = relPath.replace(/\\/g, '/');
@@ -90,24 +89,7 @@ async function buildTree(rootDir: string, currentDir: string): Promise<TreeNode[
 }
 
 export async function createNewProject(projectDir: string, name: string): Promise<ProjectSummary> {
-  const root = resolve(projectDir);
-  await Promise.all([
-    mkdir(join(root, 'Test Cases'), { recursive: true }),
-    mkdir(join(root, 'Object Repository'), { recursive: true }),
-    mkdir(join(root, 'Test Suites'), { recursive: true }),
-    mkdir(join(root, 'Profiles'), { recursive: true }),
-    mkdir(join(root, 'Keywords'), { recursive: true }),
-    mkdir(join(root, 'Listeners'), { recursive: true }),
-  ]);
-
-  const config = ProjectConfigSchema.parse({ name });
-  await writeFile(join(root, 'project.json'), `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
-  await writeFile(
-    join(root, 'Profiles', 'default.json'),
-    `${JSON.stringify({ name: 'default', variables: { baseUrl: 'http://127.0.0.1:4173' } }, null, 2)}\n`,
-    'utf-8',
-  );
-
+  const root = await initProject(projectDir, name);
   return openExistingProject(root);
 }
 
@@ -441,11 +423,14 @@ export async function createProjectItem(req: CreateItemRequest): Promise<string>
       const existingCases = await listTestCaseRelPaths(req.projectDir);
       let firstCase = existingCases[0];
       if (!firstCase) {
-        firstCase = await createProjectItem({
-          projectDir: req.projectDir,
-          kind: 'testCase',
-          name: 'Default Test Case',
-        });
+        const defaultCaseRel = 'Test Cases/default-test-case.tc.json';
+        firstCase = existsSync(safeResolve(req.projectDir, defaultCaseRel))
+          ? defaultCaseRel
+          : await createProjectItem({
+              projectDir: req.projectDir,
+              kind: 'testCase',
+              name: 'Default Test Case',
+            });
       }
       payload = TestSuiteSchema.parse({
         id: `suite-${slug}`,
@@ -466,11 +451,14 @@ export async function createProjectItem(req: CreateItemRequest): Promise<string>
         // Fallback below
       }
       if (!firstSuite) {
-        firstSuite = await createProjectItem({
-          projectDir: req.projectDir,
-          kind: 'suite',
-          name: 'Default Suite',
-        });
+        const defaultSuiteRel = 'Test Suites/default-suite.suite.json';
+        firstSuite = existsSync(safeResolve(req.projectDir, defaultSuiteRel))
+          ? defaultSuiteRel
+          : await createProjectItem({
+              projectDir: req.projectDir,
+              kind: 'suite',
+              name: 'Default Suite',
+            });
       }
       payload = TestSuiteCollectionSchema.parse({
         id: `collection-${slug}`,
@@ -509,6 +497,9 @@ export const keywords = [
 ];
 `;
       const full = safeResolve(req.projectDir, relPath);
+      if (existsSync(full)) {
+        throw new Error(`Target already exists: ${relPath}`);
+      }
       await mkdir(join(full, '..'), { recursive: true });
       await writeFile(full, kwSource, 'utf-8');
       return relPath;
@@ -533,6 +524,9 @@ export default {
 };
 `;
       const full = safeResolve(req.projectDir, relPath);
+      if (existsSync(full)) {
+        throw new Error(`Target already exists: ${relPath}`);
+      }
       await mkdir(join(full, '..'), { recursive: true });
       await writeFile(full, listenerSource, 'utf-8');
       return relPath;
@@ -542,6 +536,9 @@ export default {
       const csvSample =
         'username,password,expected\nadmin,secret123,Dashboard\nguest,guest123,Welcome\n';
       const full = safeResolve(req.projectDir, relPath);
+      if (existsSync(full)) {
+        throw new Error(`Target already exists: ${relPath}`);
+      }
       await mkdir(join(full, '..'), { recursive: true });
       await writeFile(full, csvSample, 'utf-8');
       return relPath;
@@ -549,6 +546,9 @@ export default {
   }
 
   const full = safeResolve(req.projectDir, relPath);
+  if (existsSync(full)) {
+    throw new Error(`Target already exists: ${relPath}`);
+  }
   await mkdir(join(full, '..'), { recursive: true });
   await writeFile(full, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
   return relPath;
@@ -578,6 +578,52 @@ export async function listProjectReports(projectDir: string): Promise<ReportEntr
   return list.sort((a, b) => b.name.localeCompare(a.name));
 }
 
+async function collectObjectJsonFiles(dir: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectObjectJsonFiles(full)));
+    } else if (entry.isFile() && entry.name.endsWith('.obj.json')) {
+      files.push(full);
+    }
+  }
+  return files.sort();
+}
+
+export async function findObjectFileById(
+  projectDir: string,
+  objectId: string,
+): Promise<{ fullPath: string; relPath: string; existing?: TestObject }> {
+  const root = resolve(projectDir);
+  const objectsDir = join(root, 'Object Repository');
+  for (const file of await collectObjectJsonFiles(objectsDir)) {
+    try {
+      const parsed = TestObjectSchema.safeParse(JSON.parse(await readFile(file, 'utf-8')));
+      if (parsed.success && parsed.data.id === objectId) {
+        return {
+          fullPath: file,
+          relPath: relative(root, file).replace(/\\/g, '/'),
+          existing: parsed.data,
+        };
+      }
+    } catch {
+      // Skip malformed sibling object files.
+    }
+  }
+  const fullPath = safeResolve(objectsDir, `${objectId}.obj.json`, 'Object ID');
+  return {
+    fullPath,
+    relPath: relative(root, fullPath).replace(/\\/g, '/'),
+  };
+}
+
 export async function saveRecordedArtifacts(req: SaveRecordingRequest): Promise<string> {
   const root = resolve(req.projectDir);
   const objectsDir = join(root, 'Object Repository');
@@ -597,10 +643,15 @@ export async function saveRecordedArtifacts(req: SaveRecordingRequest): Promise<
       const signature = `${rec.objectCandidate.frame ?? ''}::${primary?.type}:${primary?.value}`;
       let obj = objectsBySignature.get(signature);
       if (!obj) {
-        let candidateId = rec.objectCandidate.suggestedId;
+        const baseId =
+          rec.objectCandidate.suggestedId.replace(/[^a-zA-Z0-9_-]+/g, '') || 'elRecorded';
+        let candidateId = baseId;
         let suffix = 2;
-        while (usedIds.has(candidateId)) {
-          candidateId = `${rec.objectCandidate.suggestedId}${suffix++}`;
+        while (
+          usedIds.has(candidateId) ||
+          existsSync(safeResolve(objectsDir, `${candidateId}.obj.json`, 'Object ID'))
+        ) {
+          candidateId = `${baseId}${suffix++}`;
         }
         usedIds.add(candidateId);
         obj = TestObjectSchema.parse({
@@ -625,15 +676,18 @@ export async function saveRecordedArtifacts(req: SaveRecordingRequest): Promise<
   }
 
   for (const obj of objectsBySignature.values()) {
-    await writeFile(
-      join(objectsDir, `${obj.id}.obj.json`),
-      `${JSON.stringify(obj, null, 2)}\n`,
-      'utf-8',
-    );
+    const objFull = safeResolve(objectsDir, `${obj.id}.obj.json`, 'Object ID');
+    await writeFile(objFull, `${JSON.stringify(obj, null, 2)}\n`, 'utf-8');
   }
 
-  const slug = slugify(req.caseName, 'recorded-case');
+  const baseSlug = slugify(req.caseName, 'recorded-case');
+  let slug = baseSlug;
+  let caseCounter = 2;
+  while (existsSync(safeResolve(root, `Test Cases/${slug}.tc.json`))) {
+    slug = `${baseSlug}-${caseCounter++}`;
+  }
   const relPath = `Test Cases/${slug}.tc.json`;
+  const fullCasePath = safeResolve(root, relPath);
   const testCase = TestCaseSchema.parse({
     id: `tc-${slug}`,
     name: req.caseName.trim(),
@@ -643,7 +697,7 @@ export async function saveRecordedArtifacts(req: SaveRecordingRequest): Promise<
     steps,
   });
 
-  await writeFile(join(root, relPath), `${JSON.stringify(testCase, null, 2)}\n`, 'utf-8');
+  await writeFile(fullCasePath, `${JSON.stringify(testCase, null, 2)}\n`, 'utf-8');
   return relPath;
 }
 
@@ -651,16 +705,34 @@ export async function saveSpiedTestObject(req: SaveSpiedObjectRequest): Promise<
   const root = resolve(req.projectDir);
   const objectsDir = join(root, 'Object Repository');
   await mkdir(objectsDir, { recursive: true });
-  const relPath = `Object Repository/${req.object.id}.obj.json`;
-  await writeFile(join(root, relPath), `${JSON.stringify(req.object, null, 2)}\n`, 'utf-8');
-  return relPath;
+
+  if (req.mergeExisting) {
+    const target = await findObjectFileById(root, req.object.id);
+    const seen = new Set(req.object.selectors.map((s) => `${s.type}:${s.value}`));
+    const fallbacks = (target.existing?.selectors ?? [])
+      .filter((s) => s.value.trim() && !seen.has(`${s.type}:${s.value}`))
+      .map((s) => ({ ...s, score: Math.min(s.score, REPICK_FALLBACK_CAP) }));
+    const merged = TestObjectSchema.parse({
+      ...(target.existing ?? req.object),
+      frame: req.object.frame ?? target.existing?.frame ?? null,
+      selectors: [...req.object.selectors, ...fallbacks],
+    });
+    await mkdir(dirname(target.fullPath), { recursive: true });
+    await writeFile(target.fullPath, `${JSON.stringify(merged, null, 2)}\n`, 'utf-8');
+    return target.relPath;
+  }
+
+  const fullPath = safeResolve(objectsDir, `${req.object.id}.obj.json`, 'Object ID');
+  await mkdir(dirname(fullPath), { recursive: true });
+  await writeFile(fullPath, `${JSON.stringify(req.object, null, 2)}\n`, 'utf-8');
+  return relative(root, fullPath).replace(/\\/g, '/');
 }
 
 export async function applyHealedSelector(req: ApplyHealingRequest): Promise<string> {
   const root = resolve(req.projectDir);
-  const relPath = `Object Repository/${req.objectId}.obj.json`;
-  const objPath = safeResolve(root, relPath);
-  const existing = TestObjectSchema.parse(JSON.parse(await readFile(objPath, 'utf-8')));
+  const target = await findObjectFileById(root, req.objectId);
+  const existing =
+    target.existing ?? TestObjectSchema.parse(JSON.parse(await readFile(target.fullPath, 'utf-8')));
 
   const updatedSelectors = existing.selectors.map((s) =>
     s.type === req.healedType && s.value === req.healedValue
@@ -677,8 +749,8 @@ export async function applyHealedSelector(req: ApplyHealingRequest): Promise<str
   updatedSelectors.sort((a, b) => b.score - a.score);
 
   const updated = TestObjectSchema.parse({ ...existing, selectors: updatedSelectors });
-  await writeFile(objPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf-8');
-  return relPath;
+  await writeFile(target.fullPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf-8');
+  return target.relPath;
 }
 
 export class ProjectWatcher {

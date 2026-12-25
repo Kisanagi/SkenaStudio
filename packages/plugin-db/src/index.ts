@@ -1,5 +1,4 @@
-import { resolve } from 'node:path';
-import type { ExecutionContext, KeywordRegistry } from '@skena/core';
+import { safeResolve, type ExecutionContext, type KeywordRegistry } from '@skena/core';
 import { z } from 'zod';
 import { createDbConnection, type DbConnectionAdapter, type DbQueryResult } from './drivers.js';
 
@@ -26,15 +25,6 @@ function getDbSessions(ctx: ExecutionContext): Map<string, DbSessionState> {
     });
   }
   return map;
-}
-
-function resolveSafeDbFilePath(projectDir: string, rawPath: string): string {
-  const root = resolve(projectDir);
-  const full = resolve(root, rawPath);
-  if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
-    throw new Error(`Database filePath "${rawPath}" escapes project directory`);
-  }
-  return full;
 }
 
 function parseParams(raw: unknown): unknown[] {
@@ -74,7 +64,7 @@ export function registerDbPlugin(registry: KeywordRegistry): void {
 
       const resolvedFilePath =
         args.filePath && args.filePath !== ':memory:'
-          ? resolveSafeDbFilePath(ctx.projectDir, args.filePath)
+          ? safeResolve(ctx.projectDir, args.filePath, 'Database filePath')
           : args.filePath;
 
       const adapter = await createDbConnection({

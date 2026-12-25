@@ -326,6 +326,7 @@ export type SaveRecordingRequest = z.infer<typeof SaveRecordingRequestSchema>;
 export const SaveSpiedObjectRequestSchema = z.object({
   projectDir: z.string().min(1),
   object: TestObjectSchema,
+  mergeExisting: z.boolean().optional(),
 });
 export type SaveSpiedObjectRequest = z.infer<typeof SaveSpiedObjectRequestSchema>;
 

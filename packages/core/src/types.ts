@@ -23,6 +23,11 @@ export interface KeywordResult {
   data?: unknown;
 }
 
+export interface ProjectLoadError {
+  file: string;
+  message: string;
+}
+
 export interface LoadedProject {
   rootDir: string;
   config: ProjectConfig;
@@ -33,6 +38,7 @@ export interface LoadedProject {
   testCases: Map<string, TestCase>;
   testSuites: Map<string, TestSuite>;
   testSuiteCollections?: Map<string, TestSuiteCollection>;
+  loadErrors?: ProjectLoadError[];
 }
 
 export interface HealedSelectorRecord {

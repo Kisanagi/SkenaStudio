@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-0.2.0-6366F1" alt="Version 0.2.0" />
+  <img src="https://img.shields.io/badge/Version-0.2.2-6366F1" alt="Version 0.2.2" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Electron-34-47848F?logo=electron&logoColor=white" alt="Electron" />
   <img src="https://img.shields.io/badge/Playwright-Multi--Browser-2EAD33?logo=playwright&logoColor=white" alt="Playwright" />
@@ -50,7 +50,7 @@
 
 ### Desktop App (Tanpa Coding)
 
-1. Unduh dari halaman **GitHub Releases** (`Skena Setup 0.2.0.exe` atau portable `Skena 0.2.0.exe`).
+1. Unduh dari halaman **GitHub Releases** (`Skena Setup 0.2.2.exe` atau portable `Skena 0.2.2.exe`).
 2. Buka **Skena** → buat proyek baru atau buka `examples/demo-project`.
 3. _(Sekali saja)_ Masuk ke **⚙️ Pengaturan** → klik **Unduh Chromium**.
 4. Klik **Rekam** (`Ctrl+Shift+R`) atau buat Test Case/API Request → klik **Jalankan** (`F5`).

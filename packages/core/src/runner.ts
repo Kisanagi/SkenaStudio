@@ -1,5 +1,5 @@
 import { mkdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { BrowserType, TestCase, TestStep, TestSuite } from '@skena/schema';
 import { loadCustomKeywords } from './custom-keywords.js';
 import { loadTestData, type DataRow } from './data-loader.js';
@@ -8,6 +8,7 @@ import { EventBus } from './event-bus.js';
 import type { LogLevel, RunStatus } from './events.js';
 import { evaluateCondition, evaluateExpression } from './expression.js';
 import { loadProjectListeners, type TestListener } from './listeners.js';
+import { safeResolve } from './path-safety.js';
 import { loadProjectPlugins } from './plugin-sdk.js';
 import type { KeywordRegistry } from './registry.js';
 import { executeScriptTestCase, type SkenaScriptApi } from './script-runner.js';
@@ -85,15 +86,6 @@ function nowIso(): string {
 
 function sanitizeFilename(input: string): string {
   return input.replace(/[^a-zA-Z0-9_-]/g, '_');
-}
-
-function safeResolveInProject(projectDir: string, relPath: string): string {
-  const root = resolve(projectDir);
-  const full = resolve(root, relPath);
-  if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
-    throw new Error('Path traversal is not allowed');
-  }
-  return full;
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
@@ -831,7 +823,7 @@ async function runScriptBody(
 ): Promise<void> {
   let scriptSource = testCase.script;
   if (!scriptSource && testCase.scriptPath) {
-    const full = safeResolveInProject(ctx.projectDir, testCase.scriptPath);
+    const full = safeResolve(ctx.projectDir, testCase.scriptPath, 'Script filePath');
     scriptSource = await readFile(full, 'utf-8');
   }
   if (!scriptSource?.trim()) {
@@ -877,6 +869,7 @@ async function runScriptBody(
     callTestCase: async (testCaseRef, params = {}, outputs) => {
       await executeChildTestCase(testCaseRef, params, outputs, ctx, registry, state);
     },
+    cond: (expression) => evaluateCondition(expression, ctx.variables, ctx.profile.variables),
     vars: ctx.variables,
     GlobalVariable: ctx.profile.variables,
     log: ctx.log,
@@ -1605,6 +1598,7 @@ export async function runTestSuiteCollection(
       }
       eventBus.emit(ev);
     });
+    const entryReportDir = join(reportDir, `entry-${idx + 1}-${entry.browser}`);
     const res = await runTestSuite({
       project,
       suiteRef: entry.suiteRef,
@@ -1619,7 +1613,7 @@ export async function runTestSuiteCollection(
       recordHar: options.recordHar,
       grid: options.grid,
       selfHealing: options.selfHealing,
-      reportDir,
+      reportDir: entryReportDir,
       variableOverrides: options.variableOverrides,
       signal: options.signal,
     });

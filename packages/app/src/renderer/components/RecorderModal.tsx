@@ -18,9 +18,12 @@ export function RecorderModal() {
     project,
     selectedBrowser,
     recorderModalMode,
+    repickTarget,
+    openTabs,
     setRecorderModalMode,
     refreshProject,
     openFile,
+    updateTabContent,
   } = useIdeStore();
 
   const [url, setUrl] = useState('http://127.0.0.1:4173');
@@ -131,6 +134,42 @@ export function RecorderModal() {
 
   const handleSaveSpied = async (el: SpiedElement) => {
     if (!project) return;
+    if (repickTarget) {
+      if (repickTarget.onPick) {
+        repickTarget.onPick(el);
+        await handleStop();
+        setRecorderModalMode(null);
+        return;
+      }
+      const saveRes = await window.skena?.saveSpiedObject({
+        projectDir: project.rootDir,
+        mergeExisting: true,
+        object: {
+          id: repickTarget.objectId,
+          name: el.name,
+          selectors: el.selectors,
+          frame: el.frame,
+        },
+      });
+      if (saveRes?.ok) {
+        const savedRelPath = saveRes.data;
+        if (savedRelPath && openTabs.some((t) => t.relPath === savedRelPath)) {
+          const fresh = await window.skena?.readFile({
+            projectDir: project.rootDir,
+            relPath: savedRelPath,
+          });
+          if (fresh?.ok && fresh.data) {
+            updateTabContent(savedRelPath, fresh.data);
+          }
+        }
+        await refreshProject();
+        await handleStop();
+        setRecorderModalMode(null);
+      } else if (saveRes) {
+        setError(saveRes.error);
+      }
+      return;
+    }
     const res = await window.skena?.saveSpiedObject({
       projectDir: project.rootDir,
       object: {
@@ -165,21 +204,29 @@ export function RecorderModal() {
           }}
         >
           <h2 style={{ margin: 0 }}>
-            {mode === 'record' ? 'Web Recorder' : 'Web Spy (Element Inspector)'}
+            {repickTarget
+              ? `Re-pick Element: ${repickTarget.objectId}`
+              : mode === 'record'
+                ? 'Web Recorder'
+                : 'Web Spy (Element Inspector)'}
           </h2>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              className={`btn ${mode === 'record' ? 'btn-primary' : ''}`}
-              onClick={() => void handleSwitchMode('record')}
-            >
-              <CircleDot size={14} /> Record
-            </button>
-            <button
-              className={`btn ${mode === 'spy' ? 'btn-primary' : ''}`}
-              onClick={() => void handleSwitchMode('spy')}
-            >
-              <Crosshair size={14} /> Spy
-            </button>
+            {!repickTarget && (
+              <>
+                <button
+                  className={`btn ${mode === 'record' ? 'btn-primary' : ''}`}
+                  onClick={() => void handleSwitchMode('record')}
+                >
+                  <CircleDot size={14} /> Record
+                </button>
+                <button
+                  className={`btn ${mode === 'spy' ? 'btn-primary' : ''}`}
+                  onClick={() => void handleSwitchMode('spy')}
+                >
+                  <Crosshair size={14} /> Spy
+                </button>
+              </>
+            )}
             <button className="btn" onClick={() => void handleClose()}>
               Tutup
             </button>
@@ -336,7 +383,8 @@ export function RecorderModal() {
                     {el.frame ? ` (frame: ${el.frame})` : ''}
                   </strong>
                   <button className="btn btn-primary" onClick={() => void handleSaveSpied(el)}>
-                    <Save size={13} /> Simpan ke Object Repo
+                    <Save size={13} />{' '}
+                    {repickTarget ? `Update "${repickTarget.objectId}"` : 'Simpan ke Object Repo'}
                   </button>
                 </div>
                 <table className="grid">

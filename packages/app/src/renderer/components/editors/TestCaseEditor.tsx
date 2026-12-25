@@ -1,23 +1,15 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { stepsToTypeScript, typeScriptToSteps } from '@skena/core/script-codec';
 import { validateTestCaseStatic } from '@skena/core/validator';
-import {
-  TestCaseSchema,
-  TestObjectSchema,
-  type TestCase,
-  type TestObject,
-  type TestStep,
-} from '@skena/schema';
+import type { TestCase, TestStep } from '@skena/schema';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowLeftRight,
   ArrowUp,
   Bug,
-  Check,
   CheckCircle2,
   Code2,
-  Copy,
   Download,
   FileJson,
   GripVertical,
@@ -30,28 +22,13 @@ import {
   StepForward,
   Table2,
   Trash2,
-  X,
 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeywordMeta, TreeNode } from '../../../shared/ipc.js';
-import {
-  suggestedPythonFilename,
-  testCaseToPythonPlaywright,
-  type PythonExportStyle,
-} from '../../lib/python-playwright-exporter.js';
+import type { KeywordMeta } from '../../../shared/ipc.js';
+import { DraftTestCaseSchema } from '../../lib/editor-drafts.js';
 import { useIdeStore } from '../../store/useIdeStore.js';
-
-function collectObjectFilePaths(nodes: readonly TreeNode[]): string[] {
-  const result: string[] = [];
-  for (const node of nodes) {
-    if (node.kind === 'file' && node.name.endsWith('.obj.json')) {
-      result.push(node.relPath);
-    } else if (node.children) {
-      result.push(...collectObjectFilePaths(node.children));
-    }
-  }
-  return result;
-}
+import { PythonExportModal } from './PythonExportModal.js';
+import { StepArgsEditor } from './StepArgsEditor.js';
 
 interface Props {
   relPath: string;
@@ -88,6 +65,7 @@ function NestedBranchEditor({
   allKeywords,
   objectIds,
   testCases,
+  onRepickObject,
   onChange,
 }: {
   branchLabel: string;
@@ -95,6 +73,7 @@ function NestedBranchEditor({
   allKeywords: KeywordMeta[];
   objectIds: string[];
   testCases: string[];
+  onRepickObject: (objectId: string) => void;
   onChange: (next: TestStep[]) => void;
 }) {
   const addChild = () => {
@@ -176,79 +155,16 @@ function NestedBranchEditor({
                 </option>
               ))}
             </select>
-            {argKeys.map((argKey) => {
-              const strVal = child.args[argKey] === undefined ? '' : String(child.args[argKey]);
-              if (argKey === 'objectId' && objectIds.length > 0) {
-                return (
-                  <label
-                    key={argKey}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                  >
-                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{argKey}:</span>
-                    <select
-                      value={strVal}
-                      onChange={(e) => {
-                        const nextArgs = { ...child.args };
-                        if (e.target.value) nextArgs[argKey] = e.target.value;
-                        else delete nextArgs[argKey];
-                        updateChild(cIdx, { args: nextArgs });
-                      }}
-                    >
-                      <option value="">(none)</option>
-                      {objectIds.map((oid) => (
-                        <option key={oid} value={oid}>
-                          {oid}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                );
-              }
-              if (argKey === 'testCase' && testCases.length > 0) {
-                return (
-                  <label
-                    key={argKey}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                  >
-                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{argKey}:</span>
-                    <select
-                      value={strVal}
-                      onChange={(e) => {
-                        const nextArgs = { ...child.args };
-                        if (e.target.value) nextArgs[argKey] = e.target.value;
-                        else delete nextArgs[argKey];
-                        updateChild(cIdx, { args: nextArgs });
-                      }}
-                    >
-                      <option value="">(pilih case)</option>
-                      {testCases.map((tcPath) => (
-                        <option key={tcPath} value={tcPath}>
-                          {tcPath}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                );
-              }
-              return (
-                <label
-                  key={argKey}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                >
-                  <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{argKey}:</span>
-                  <input
-                    style={{ width: 120 }}
-                    value={strVal}
-                    onChange={(e) => {
-                      const nextArgs = { ...child.args };
-                      if (e.target.value === '') delete nextArgs[argKey];
-                      else nextArgs[argKey] = e.target.value;
-                      updateChild(cIdx, { args: nextArgs });
-                    }}
-                  />
-                </label>
-              );
-            })}
+            <StepArgsEditor
+              stepId={child.id}
+              argKeys={argKeys}
+              args={child.args}
+              objectIds={objectIds}
+              testCases={testCases}
+              compact
+              onChangeArgs={(nextArgs) => updateChild(cIdx, { args: nextArgs })}
+              onRepickObject={onRepickObject}
+            />
             <button className="btn-icon" title="Hapus sub-step" onClick={() => removeChild(cIdx)}>
               <Trash2 size={12} />
             </button>
@@ -276,6 +192,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
     debugStepOver,
     stopRun,
     setBottomTab,
+    openRepickModal,
   } = useIdeStore();
   const [viewMode, setViewMode] = useState<'manual' | 'script' | 'json'>('manual');
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
@@ -285,9 +202,6 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
     null,
   );
   const [showPythonExport, setShowPythonExport] = useState(false);
-  const [pythonExportStyle, setPythonExportStyle] = useState<PythonExportStyle>('pytest');
-  const [exportedObjects, setExportedObjects] = useState<Record<string, TestObject>>({});
-  const [copiedPython, setCopiedPython] = useState(false);
   const completionDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   const allKeywords = useMemo(() => {
@@ -298,7 +212,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
 
   const parsed = useMemo(() => {
     try {
-      return { ok: true as const, data: TestCaseSchema.parse(JSON.parse(content)) };
+      return { ok: true as const, data: DraftTestCaseSchema.parse(JSON.parse(content)) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }
@@ -343,82 +257,6 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
     if (!parsed.ok) return;
     const next = updater(parsed.data);
     onChange(`${JSON.stringify(next, null, 2)}\n`);
-  };
-
-  const openPythonExportModal = async () => {
-    setCopiedPython(false);
-    const loaded: Record<string, TestObject> = {};
-    const api = window.skena;
-    if (project && api) {
-      const objPaths = collectObjectFilePaths(project.tree);
-      await Promise.all(
-        objPaths.map(async (objRelPath) => {
-          try {
-            const readRes = await api.readFile({
-              projectDir: project.rootDir,
-              relPath: objRelPath,
-            });
-            if (!readRes.ok || !readRes.data) return;
-            const res = TestObjectSchema.safeParse(JSON.parse(readRes.data));
-            if (res.success) loaded[res.data.id] = res.data;
-          } catch {
-            // Skip malformed object files
-          }
-        }),
-      );
-    }
-    for (const tab of useIdeStore.getState().openTabs) {
-      if (tab.relPath.endsWith('.obj.json')) {
-        try {
-          const res = TestObjectSchema.safeParse(JSON.parse(tab.content));
-          if (res.success) loaded[res.data.id] = res.data;
-        } catch {
-          // Ignore unsaved invalid JSON tab
-        }
-      }
-    }
-    setExportedObjects(loaded);
-    setShowPythonExport(true);
-  };
-
-  const pythonExportCode = useMemo(() => {
-    if (!parsed.ok || !showPythonExport) return '';
-    let effectiveCase = parsed.data;
-    if ((viewMode === 'script' || parsed.data.mode === 'script') && parsed.data.script) {
-      const converted = typeScriptToSteps(parsed.data.script);
-      if (converted.ok && converted.steps.length > 0) {
-        effectiveCase = { ...parsed.data, steps: converted.steps };
-      }
-    }
-    return testCaseToPythonPlaywright(effectiveCase, exportedObjects, { style: pythonExportStyle });
-  }, [parsed, showPythonExport, viewMode, exportedObjects, pythonExportStyle]);
-
-  const pythonExportFilename = parsed.ok
-    ? suggestedPythonFilename(parsed.data.name || parsed.data.id)
-    : 'test_case.py';
-
-  const copyPythonCode = async () => {
-    if (!pythonExportCode) return;
-    try {
-      await navigator.clipboard.writeText(pythonExportCode);
-      setCopiedPython(true);
-      window.setTimeout(() => setCopiedPython(false), 1800);
-    } catch {
-      // Clipboard API unavailable
-    }
-  };
-
-  const downloadPythonFile = () => {
-    if (!pythonExportCode) return;
-    const blob = new Blob([pythonExportCode], { type: 'text/x-python;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = pythonExportFilename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
   };
 
   const toggleSelectStep = (stepId: string) => {
@@ -652,7 +490,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
               <button
                 className="btn"
                 title="Export Test Case ini ke script Python Playwright (.py)"
-                onClick={() => void openPythonExportModal()}
+                onClick={() => setShowPythonExport(true)}
               >
                 <Download size={13} /> Export Python (.py)
               </button>
@@ -979,93 +817,15 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {argKeys.length === 0 && (
-                            <span style={{ color: 'var(--text-secondary)' }}>—</span>
-                          )}
-                          {argKeys.map((argKey) => {
-                            const rawVal = step.args[argKey];
-                            const strVal =
-                              rawVal === undefined
-                                ? ''
-                                : typeof rawVal === 'object'
-                                  ? JSON.stringify(rawVal)
-                                  : String(rawVal);
-
-                            if (argKey === 'objectId' && project && project.objectIds.length > 0) {
-                              return (
-                                <label
-                                  key={argKey}
-                                  style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-                                >
-                                  <span style={{ color: 'var(--text-secondary)' }}>{argKey}:</span>
-                                  <select
-                                    value={strVal}
-                                    onChange={(e) => {
-                                      const nextArgs = { ...step.args };
-                                      if (e.target.value) nextArgs[argKey] = e.target.value;
-                                      else delete nextArgs[argKey];
-                                      updateStep(idx, { args: nextArgs });
-                                    }}
-                                  >
-                                    <option value="">(none)</option>
-                                    {project.objectIds.map((oid) => (
-                                      <option key={oid} value={oid}>
-                                        {oid}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
-                              );
-                            }
-
-                            if (argKey === 'testCase' && project && project.testCases.length > 0) {
-                              return (
-                                <label
-                                  key={argKey}
-                                  style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-                                >
-                                  <span style={{ color: 'var(--text-secondary)' }}>{argKey}:</span>
-                                  <select
-                                    value={strVal}
-                                    onChange={(e) => {
-                                      const nextArgs = { ...step.args };
-                                      if (e.target.value) nextArgs[argKey] = e.target.value;
-                                      else delete nextArgs[argKey];
-                                      updateStep(idx, { args: nextArgs });
-                                    }}
-                                  >
-                                    <option value="">(pilih test case)</option>
-                                    {project.testCases
-                                      .filter((p) => p !== relPath)
-                                      .map((tcPath) => (
-                                        <option key={tcPath} value={tcPath}>
-                                          {tcPath}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                              );
-                            }
-
-                            return (
-                              <label
-                                key={argKey}
-                                style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-                              >
-                                <span style={{ color: 'var(--text-secondary)' }}>{argKey}:</span>
-                                <input
-                                  style={{ width: 140 }}
-                                  value={strVal}
-                                  onChange={(e) => {
-                                    const nextArgs = { ...step.args };
-                                    if (e.target.value === '') delete nextArgs[argKey];
-                                    else nextArgs[argKey] = e.target.value;
-                                    updateStep(idx, { args: nextArgs });
-                                  }}
-                                />
-                              </label>
-                            );
-                          })}
+                          <StepArgsEditor
+                            stepId={step.id}
+                            argKeys={argKeys}
+                            args={step.args}
+                            objectIds={project?.objectIds ?? []}
+                            testCases={(project?.testCases ?? []).filter((p) => p !== relPath)}
+                            onChangeArgs={(nextArgs) => updateStep(idx, { args: nextArgs })}
+                            onRepickObject={openRepickModal}
+                          />
                         </div>
                         {stepIssues.length > 0 && (
                           <div
@@ -1143,6 +903,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
                               allKeywords={allKeywords}
                               objectIds={project?.objectIds ?? []}
                               testCases={(project?.testCases ?? []).filter((p) => p !== relPath)}
+                              onRepickObject={openRepickModal}
                               onChange={(nextChildSteps) =>
                                 updateStep(idx, { [branch.key]: nextChildSteps })
                               }
@@ -1160,86 +921,12 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
       )}
 
       {showPythonExport && parsed.ok && (
-        <div className="modal-backdrop" onClick={() => setShowPythonExport(false)}>
-          <div
-            className="modal"
-            style={{ width: 760, maxWidth: '94vw' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 12,
-              }}
-            >
-              <h2 style={{ margin: 0 }}>Export Python Playwright ({pythonExportFilename})</h2>
-              <button className="btn-icon" onClick={() => setShowPythonExport(false)}>
-                <X size={16} />
-              </button>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-                marginBottom: 10,
-              }}
-            >
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  className={`btn ${pythonExportStyle === 'pytest' ? 'btn-primary' : ''}`}
-                  onClick={() => setPythonExportStyle('pytest')}
-                >
-                  pytest-playwright (Recommended)
-                </button>
-                <button
-                  className={`btn ${pythonExportStyle === 'standalone' ? 'btn-primary' : ''}`}
-                  onClick={() => setPythonExportStyle('standalone')}
-                >
-                  Standalone (sync_playwright)
-                </button>
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button className="btn" onClick={() => void copyPythonCode()}>
-                  {copiedPython ? <Check size={13} /> : <Copy size={13} />}
-                  {copiedPython ? 'Tersalin' : 'Copy Code'}
-                </button>
-                <button className="btn btn-primary" onClick={downloadPythonFile}>
-                  <Download size={13} /> Simpan .py
-                </button>
-              </div>
-            </div>
-
-            <div style={{ height: 380, border: '1px solid var(--border)', borderRadius: 6 }}>
-              <Editor
-                height="100%"
-                language="python"
-                theme={settings.theme === 'dark' ? 'vs-dark' : 'light'}
-                value={pythonExportCode}
-                options={{
-                  readOnly: true,
-                  minimap: { enabled: false },
-                  fontSize: 13,
-                  tabSize: 4,
-                }}
-              />
-            </div>
-
-            <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-secondary)' }}>
-              Cara jalankan:{' '}
-              <code>
-                {pythonExportStyle === 'pytest'
-                  ? `pip install pytest-playwright && playwright install && pytest ${pythonExportFilename}`
-                  : `pip install playwright && playwright install && python ${pythonExportFilename}`}
-              </code>
-            </div>
-          </div>
-        </div>
+        <PythonExportModal
+          testCase={parsed.data}
+          isScriptView={viewMode === 'script'}
+          theme={settings.theme === 'dark' ? 'dark' : 'light'}
+          onClose={() => setShowPythonExport(false)}
+        />
       )}
     </div>
   );

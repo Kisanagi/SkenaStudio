@@ -2,6 +2,47 @@ import type { TestCase, TestStep } from '@skena/schema';
 
 const VALID_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
+function hasManualDslCondition(cond: string): boolean {
+  if (/\$\{[A-Za-z0-9_]+\}/.test(cond)) return true;
+  let outsideQuotes = '';
+  let i = 0;
+  while (i < cond.length) {
+    const ch = cond[i]!;
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const q = ch;
+      i++;
+      while (i < cond.length) {
+        if (cond[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (cond[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      outsideQuotes += ' ';
+      continue;
+    }
+    outsideQuotes += ch;
+    i++;
+  }
+  return /\b(?:contains|startsWith|endsWith)\b/.test(outsideQuotes);
+}
+
+function formatScriptCondition(raw: unknown, fallback: string): string {
+  const cond = String(raw ?? '').trim();
+  if (!cond) return fallback;
+  return hasManualDslCondition(cond) ? `cond(${JSON.stringify(cond)})` : cond;
+}
+
+function unwrapScriptCondition(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^cond\s*\(([\s\S]+)\)$/.exec(trimmed);
+  return match?.[1] ? String(parseJsLiteral(match[1])) : trimmed;
+}
+
 function formatJsValue(val: unknown): string {
   return JSON.stringify(val);
 }
@@ -29,7 +70,7 @@ function serializeStepList(steps: readonly TestStep[], indent: string): string[]
     }
 
     if (s.keyword === 'if' && s.enabled) {
-      const cond = String(s.args.condition ?? 'true');
+      const cond = formatScriptCondition(s.args.condition, 'true');
       lines.push(`${indent}if (${cond}) {`);
       lines.push(...serializeStepList(s.steps ?? [], `${indent}  `));
       if (s.elseSteps && s.elseSteps.length > 0) {
@@ -62,7 +103,7 @@ function serializeStepList(steps: readonly TestStep[], indent: string): string[]
     }
 
     if (s.keyword === 'while' && s.enabled) {
-      const cond = String(s.args.condition ?? 'false');
+      const cond = formatScriptCondition(s.args.condition, 'false');
       lines.push(`${indent}while (${cond}) {`);
       lines.push(...serializeStepList(s.steps ?? [], `${indent}  `));
       lines.push(`${indent}}`);
@@ -109,11 +150,15 @@ function serializeStepList(steps: readonly TestStep[], indent: string): string[]
 
 export function stepsToTypeScript(testCase: TestCase): string {
   const bodyLines = serializeStepList(testCase.steps, '  ');
+  const usesCond = bodyLines.some((l) => /\bcond\(/.test(l));
+  const destructured = usesCond
+    ? '{ step, callTestCase, cond, vars, GlobalVariable }'
+    : '{ step, callTestCase, vars, GlobalVariable }';
   const header = [
     `// @skena-case id=${JSON.stringify(testCase.id)} name=${JSON.stringify(testCase.name)}`,
     `import type { SkenaScriptApi } from '@skena/core';`,
     '',
-    'export default async function run({ step, callTestCase, vars, GlobalVariable }: SkenaScriptApi) {',
+    `export default async function run(${destructured}: SkenaScriptApi) {`,
     '  void GlobalVariable;',
   ];
   return `${[...header, ...bodyLines, '}'].join('\n')}\n`;
@@ -292,7 +337,7 @@ class ScriptParser {
 
       if (word === 'if') {
         this.pos += 2;
-        const condition = this.readBalanced('(', ')').trim();
+        const condition = unwrapScriptCondition(this.readBalanced('(', ')'));
         const thenBody = this.readBalanced('{', '}');
         const thenSteps = this.parseSubBlock(thenBody);
         let elseSteps: TestStep[] | undefined;
@@ -362,7 +407,7 @@ class ScriptParser {
 
       if (word === 'while') {
         this.pos += 5;
-        const condition = this.readBalanced('(', ')').trim();
+        const condition = unwrapScriptCondition(this.readBalanced('(', ')'));
         const body = this.readBalanced('{', '}');
         steps.push({
           id: this.nextId('while'),

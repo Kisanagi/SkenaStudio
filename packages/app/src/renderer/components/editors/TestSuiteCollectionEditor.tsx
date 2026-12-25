@@ -1,11 +1,7 @@
-import {
-  TestSuiteCollectionSchema,
-  type BrowserType,
-  type TestSuiteCollection,
-  type TestSuiteCollectionEntry,
-} from '@skena/schema';
+import type { BrowserType, TestSuiteCollection, TestSuiteCollectionEntry } from '@skena/schema';
 import { Layers, Play, Plus, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
+import { DraftCollectionSchema } from '../../lib/editor-drafts.js';
 import { useIdeStore } from '../../store/useIdeStore.js';
 
 interface Props {
@@ -19,7 +15,7 @@ export function TestSuiteCollectionEditor({ relPath, content, onChange }: Props)
 
   const parsed = useMemo(() => {
     try {
-      return { ok: true as const, data: TestSuiteCollectionSchema.parse(JSON.parse(content)) };
+      return { ok: true as const, data: DraftCollectionSchema.parse(JSON.parse(content)) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }

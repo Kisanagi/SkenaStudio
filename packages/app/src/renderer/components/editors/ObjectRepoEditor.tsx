@@ -1,11 +1,9 @@
-import {
-  SelectorTypeSchema,
-  TestObjectSchema,
-  type SelectorType,
-  type TestObject,
-} from '@skena/schema';
-import { Plus, Trash2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { SelectorTypeSchema, type SelectorType, type TestObject } from '@skena/schema';
+import { Crosshair, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { DraftTestObjectSchema } from '../../lib/editor-drafts.js';
+import { mergeRepickedSelectors, parsePlaywrightLocator } from '../../lib/locator-parser.js';
+import { useIdeStore } from '../../store/useIdeStore.js';
 
 interface Props {
   content: string;
@@ -15,9 +13,11 @@ interface Props {
 const SELECTOR_TYPES = SelectorTypeSchema.options;
 
 export function ObjectRepoEditor({ content, onChange }: Props) {
+  const openRepickModal = useIdeStore((s) => s.openRepickModal);
+  const [notice, setNotice] = useState<string | null>(null);
   const parsed = useMemo(() => {
     try {
-      return { ok: true as const, data: TestObjectSchema.parse(JSON.parse(content)) };
+      return { ok: true as const, data: DraftTestObjectSchema.parse(JSON.parse(content)) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }
@@ -30,6 +30,11 @@ export function ObjectRepoEditor({ content, onChange }: Props) {
   const update = (updater: (obj: TestObject) => TestObject) => {
     onChange(`${JSON.stringify(updater(parsed.data), null, 2)}\n`);
   };
+
+  const hasEmptyRequiredField =
+    !parsed.data.id.trim() ||
+    !parsed.data.name.trim() ||
+    parsed.data.selectors.some((s) => !s.value.trim());
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -60,18 +65,44 @@ export function ObjectRepoEditor({ content, onChange }: Props) {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <strong>Selector Candidates</strong>
-        <button
-          className="btn btn-primary"
-          onClick={() =>
-            update((o) => ({
-              ...o,
-              selectors: [...o.selectors, { type: 'css', value: '', score: 0.7 }],
-            }))
-          }
-        >
-          <Plus size={14} /> Add Selector
-        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            className="btn"
+            onClick={() =>
+              openRepickModal(parsed.data.id, (el) => {
+                update((o) => ({
+                  ...o,
+                  frame: el.frame ?? o.frame,
+                  selectors: mergeRepickedSelectors(o.selectors, el.selectors),
+                }));
+                setNotice(
+                  `Updated "${parsed.data.id}" dari Web Spy (${el.selectors.length} selector baru).`,
+                );
+              })
+            }
+          >
+            <Crosshair size={14} /> Re-pick Element
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() =>
+              update((o) => ({
+                ...o,
+                selectors: [...o.selectors, { type: 'css', value: '', score: 0.7 }],
+              }))
+            }
+          >
+            <Plus size={14} /> Add Selector
+          </button>
+        </div>
       </div>
+
+      {notice && <div style={{ fontSize: 12, color: 'var(--success)' }}>{notice}</div>}
+      {hasEmptyRequiredField && (
+        <div style={{ fontSize: 12, color: 'var(--warning)' }}>
+          Lengkapi Object ID, Name, dan semua Selector Value sebelum menyimpan dan menjalankan test.
+        </div>
+      )}
 
       <table className="grid">
         <thead>
@@ -107,16 +138,28 @@ export function ObjectRepoEditor({ content, onChange }: Props) {
               </td>
               <td>
                 <input
-                  style={{ width: '100%' }}
+                  style={{
+                    width: '100%',
+                    borderColor: !sel.value.trim() ? 'var(--warning)' : undefined,
+                  }}
                   value={sel.value}
-                  onChange={(e) =>
+                  placeholder='CSS, XPath, atau paste page.get_by_role("button", name="...")'
+                  onChange={(e) => {
+                    const converted = parsePlaywrightLocator(e.target.value);
+                    if (converted) {
+                      setNotice(`Auto-converted ke ${converted.type}: ${converted.value}`);
+                    }
                     update((o) => ({
                       ...o,
                       selectors: o.selectors.map((s, i) =>
-                        i === idx ? { ...s, value: e.target.value } : s,
+                        i === idx
+                          ? converted
+                            ? { ...s, type: converted.type, value: converted.value }
+                            : { ...s, value: e.target.value }
+                          : s,
                       ),
-                    }))
-                  }
+                    }));
+                  }}
                 />
               </td>
               <td>

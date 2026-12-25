@@ -1,8 +1,10 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeywordRegistry, type ExecutionContext } from '@skena/core';
-import { describe, expect, it } from 'vitest';
+import type { Page } from 'playwright-core';
+import { describe, expect, it, vi } from 'vitest';
 import { registerWebPlugin, webKeywords } from './index.js';
+import { candidateToLocator } from './session.js';
 
 describe('@skena/plugin-web', () => {
   it('registers all 27 built-in web keywords without duplicates', () => {
@@ -37,5 +39,24 @@ describe('@skena/plugin-web', () => {
         filePath: join(tmpdir(), 'external-secret.key'),
       }),
     ).rejects.toThrow(/escapes project directory/i);
+  });
+
+  it('unescapes apostrophes and quotes in role selectors produced by Recorder or Smart Paste', () => {
+    const getByRole = vi.fn().mockReturnValue({});
+    const fakePage = { getByRole } as unknown as Page;
+
+    candidateToLocator(fakePage, {
+      type: 'role',
+      value: "button[name='Don\\'t Save']",
+      score: 0.95,
+    });
+    expect(getByRole).toHaveBeenCalledWith('button', { name: "Don't Save" });
+
+    candidateToLocator(fakePage, {
+      type: 'role',
+      value: 'button[name="Mode \\"Gelap\\""]',
+      score: 0.95,
+    });
+    expect(getByRole).toHaveBeenCalledWith('button', { name: 'Mode "Gelap"' });
   });
 });

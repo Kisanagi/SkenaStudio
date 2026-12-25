@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import type { LogLevel } from './events.js';
 import type { TestListener } from './listeners.js';
 import type { KeywordRegistry } from './registry.js';
+import { safeResolve } from './path-safety.js';
 import { importTypeScriptFile } from './ts-loader.js';
 import type { KeywordDefinition } from './types.js';
 
@@ -108,16 +109,10 @@ export async function loadProjectPlugins(
       spec.endsWith('.ts') ||
       spec.endsWith('.js') ||
       spec.endsWith('.mjs');
-    const candidatePath = isAbsolute(spec) ? resolve(spec) : resolve(root, spec);
+    const candidatePath = isAbsolute(spec)
+      ? resolve(spec)
+      : safeResolve(root, spec, 'Local plugin path');
     if (isLocalPathSpec) {
-      if (
-        !isAbsolute(spec) &&
-        candidatePath !== root &&
-        !candidatePath.startsWith(`${root}\\`) &&
-        !candidatePath.startsWith(`${root}/`)
-      ) {
-        throw new Error(`Local plugin path "${spec}" escapes project directory`);
-      }
       if (!existsSync(candidatePath)) {
         throw new Error(`Local plugin file not found: ${spec}`);
       }

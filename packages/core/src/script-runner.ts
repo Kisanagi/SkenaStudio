@@ -21,6 +21,7 @@ export interface SkenaScriptApi {
     params?: Record<string, unknown>,
     outputs?: Record<string, string>,
   ) => Promise<void>;
+  cond: (expression: string) => boolean;
   vars: Record<string, unknown>;
   GlobalVariable: Record<string, unknown>;
   log: (level: LogLevel, message: string) => void;
@@ -35,7 +36,7 @@ export async function executeScriptTestCase(
   const hasExportDefault = /\bexport\s+default\b/.test(source);
   const runnableSource = hasExportDefault
     ? source
-    : `export default async function run({ step, callTestCase, vars, GlobalVariable, log, ctx }: any) {\n${source}\n}`;
+    : `export default async function run({ step, callTestCase, cond, vars, GlobalVariable, log, ctx }: any) {\n${source}\n}`;
 
   const mod = await importTypeScriptSource(runnableSource, `${testCase.id}.ts`);
   const runnerFn = mod.default;

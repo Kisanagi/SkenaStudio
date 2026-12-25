@@ -6,7 +6,11 @@ export function validateProjectStatic(
   knownKeywords?: readonly string[],
   profileName?: string,
 ): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = (project.loadErrors ?? []).map((err) => ({
+    severity: 'error',
+    file: err.file,
+    message: err.message,
+  }));
   const activeProfile =
     project.profiles.get(profileName ?? project.config.defaultProfile) ??
     project.profiles.values().next().value;

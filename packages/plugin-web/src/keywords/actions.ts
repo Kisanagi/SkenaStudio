@@ -1,16 +1,6 @@
-import { resolve } from 'node:path';
-import { defineKeyword, type KeywordDefinition } from '@skena/core';
+import { defineKeyword, safeResolve, type KeywordDefinition } from '@skena/core';
 import { z } from 'zod';
 import { CoerceBool, resolveTargetLocatorWithHealing, TargetArgsSchema } from '../session.js';
-
-function resolveProjectUploadPath(projectDir: string, rawPath: string): string {
-  const root = resolve(projectDir);
-  const full = resolve(root, rawPath);
-  if (full !== root && !full.startsWith(`${root}\\`) && !full.startsWith(`${root}/`)) {
-    throw new Error(`uploadFile filePath "${rawPath}" escapes project directory`);
-  }
-  return full;
-}
 
 export const actionKeywords: Array<KeywordDefinition<unknown>> = [
   defineKeyword({
@@ -138,7 +128,7 @@ export const actionKeywords: Array<KeywordDefinition<unknown>> = [
       }),
     ),
     execute: async (ctx, args) => {
-      const safePath = resolveProjectUploadPath(ctx.projectDir, args.filePath);
+      const safePath = safeResolve(ctx.projectDir, args.filePath, 'uploadFile filePath');
       const locator = await resolveTargetLocatorWithHealing(ctx, args);
       await locator.setInputFiles(safePath);
       return { status: 'passed' };

@@ -1,6 +1,7 @@
-import { TestSuiteSchema, type BrowserType, type DataBinding, type TestSuite } from '@skena/schema';
+import type { BrowserType, DataBinding, TestSuite } from '@skena/schema';
 import { Database, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { DraftTestSuiteSchema } from '../../lib/editor-drafts.js';
 import { useIdeStore } from '../../store/useIdeStore.js';
 
 interface Props {
@@ -17,7 +18,7 @@ export function TestSuiteEditor({ relPath, content, onChange }: Props) {
 
   const parsed = useMemo(() => {
     try {
-      return { ok: true as const, data: TestSuiteSchema.parse(JSON.parse(content)) };
+      return { ok: true as const, data: DraftTestSuiteSchema.parse(JSON.parse(content)) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }

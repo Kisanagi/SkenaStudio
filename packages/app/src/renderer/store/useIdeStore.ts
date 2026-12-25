@@ -7,6 +7,7 @@ import type {
   ProjectSummary,
   ReportEntry,
   RunnerExitPayload,
+  SpiedElement,
   TreeNode,
   ValidationIssueDto,
 } from '../../shared/ipc.js';
@@ -109,6 +110,7 @@ interface IdeState {
   searchInitialQuery: string;
   searchMode: 'search' | 'usages';
   recorderModalMode: 'record' | 'spy' | null;
+  repickTarget: { objectId: string; onPick?: (el: SpiedElement) => void } | null;
   statusMessage: string | null;
 
   init: () => Promise<void>;
@@ -167,6 +169,7 @@ interface IdeState {
   setShowPluginsModal: (show: boolean) => void;
   openSearchModal: (initialQuery?: string, mode?: 'search' | 'usages') => void;
   setRecorderModalMode: (mode: 'record' | 'spy' | null) => void;
+  openRepickModal: (objectId: string, onPick?: (el: SpiedElement) => void) => void;
   acceptHealing: (suggestion: HealedSuggestion) => Promise<void>;
   rejectHealing: (id: string) => void;
   startRun: (suiteOverride?: string) => Promise<void>;
@@ -242,6 +245,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   searchInitialQuery: '',
   searchMode: 'search',
   recorderModalMode: null,
+  repickTarget: null,
   statusMessage: null,
 
   init: async () => {
@@ -718,7 +722,14 @@ export const useIdeStore = create<IdeState>((set, get) => ({
   setShowPluginsModal: (showPluginsModal) => set({ showPluginsModal }),
   openSearchModal: (initialQuery = '', mode = 'search') =>
     set({ showSearchModal: true, searchInitialQuery: initialQuery, searchMode: mode }),
-  setRecorderModalMode: (recorderModalMode) => set({ recorderModalMode }),
+  setRecorderModalMode: (recorderModalMode) =>
+    set(
+      recorderModalMode === null
+        ? { recorderModalMode, repickTarget: null }
+        : { recorderModalMode },
+    ),
+  openRepickModal: (objectId, onPick) =>
+    set({ recorderModalMode: 'spy', repickTarget: { objectId, onPick } }),
 
   acceptHealing: async (suggestion) => {
     const api = window.skena;

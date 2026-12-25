@@ -1,10 +1,4 @@
-import {
-  ApiRequestSchema,
-  HttpMethodSchema,
-  type ApiAuth,
-  type ApiRequest,
-  type HttpMethod,
-} from '@skena/schema';
+import { HttpMethodSchema, type ApiAuth, type ApiRequest, type HttpMethod } from '@skena/schema';
 import { Braces, Check, Copy, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ApiResponseResult } from '../../../shared/ipc.js';
@@ -22,6 +16,7 @@ import {
   type BodyMode,
   type KeyValueRow,
 } from '../../lib/api-editor-utils.js';
+import { DraftApiRequestSchema } from '../../lib/editor-drafts.js';
 import { useIdeStore } from '../../store/useIdeStore.js';
 
 interface Props {
@@ -65,7 +60,7 @@ export function ApiRequestEditor({ content, onChange }: Props) {
 
   const parsed = useMemo(() => {
     try {
-      return { ok: true as const, data: ApiRequestSchema.parse(JSON.parse(content)) };
+      return { ok: true as const, data: DraftApiRequestSchema.parse(JSON.parse(content)) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }

@@ -147,6 +147,20 @@ export class RunnerService {
     });
 
     child.on('close', (code) => {
+      const tail = stdoutBuffer.trim();
+      stdoutBuffer = '';
+      if (tail) {
+        try {
+          callbacks.onEvent(parseEvent(tail));
+        } catch {
+          callbacks.onEvent({
+            type: 'log',
+            timestamp: new Date().toISOString(),
+            level: 'info',
+            message: tail,
+          });
+        }
+      }
       this.child = null;
       const htmlPath = join(reportDir, 'report.html');
       callbacks.onExit({
@@ -183,8 +197,16 @@ export class RunnerService {
     if (!this.child) {
       return false;
     }
-    this.child.kill();
+    const child = this.child;
     this.child = null;
+    if (process.platform === 'win32' && child.pid) {
+      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      }).unref();
+    } else {
+      child.kill();
+    }
     return true;
   }
 }

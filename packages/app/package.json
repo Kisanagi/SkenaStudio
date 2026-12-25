@@ -1,6 +1,6 @@
 {
   "name": "@skena/app",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Skena IDE — All-in-one Web, API, Mobile, and Windows Desktop test automation studio",
   "homepage": "https://github.com/Kisanagi/SkenaStudio",

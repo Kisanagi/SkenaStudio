@@ -1,4 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
 import {
@@ -6,6 +5,7 @@ import {
   DebugController,
   discoverCustomKeywordMetadata,
   EventBus,
+  initProject,
   KeywordRegistry,
   loadProject,
   parseDebugCommand,
@@ -20,7 +20,7 @@ import { registerDesktopPlugin } from '@skena/plugin-desktop';
 import { registerMobilePlugin } from '@skena/plugin-mobile';
 import { registerWebPlugin } from '@skena/plugin-web';
 import { writeAllReports } from '@skena/reporter';
-import { BrowserTypeSchema, ProjectConfigSchema } from '@skena/schema';
+import { BrowserTypeSchema } from '@skena/schema';
 import { Command } from 'commander';
 
 export interface CliIo {
@@ -69,7 +69,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
   let exitCode = 0;
 
   const program = new Command();
-  program.name('skena').description('Skena test automation CLI').version('0.2.0').exitOverride();
+  program.name('skena').description('Skena test automation CLI').version('0.2.2').exitOverride();
 
   program
     .command('init')
@@ -79,28 +79,7 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     .action(async (dir: string, opts: { name?: string }) => {
       const targetDir = resolve(dir);
       const projectName = opts.name ?? basename(targetDir);
-
-      await Promise.all([
-        mkdir(join(targetDir, 'Test Cases'), { recursive: true }),
-        mkdir(join(targetDir, 'Object Repository'), { recursive: true }),
-        mkdir(join(targetDir, 'Test Suites'), { recursive: true }),
-        mkdir(join(targetDir, 'Profiles'), { recursive: true }),
-        mkdir(join(targetDir, 'Keywords'), { recursive: true }),
-        mkdir(join(targetDir, 'Listeners'), { recursive: true }),
-      ]);
-
-      const config = ProjectConfigSchema.parse({ name: projectName });
-      await writeFile(
-        join(targetDir, 'project.json'),
-        `${JSON.stringify(config, null, 2)}\n`,
-        'utf-8',
-      );
-      await writeFile(
-        join(targetDir, 'Profiles', 'default.json'),
-        `${JSON.stringify({ name: 'default', variables: { baseUrl: 'http://127.0.0.1:3000' } }, null, 2)}\n`,
-        'utf-8',
-      );
-
+      await initProject(targetDir, projectName);
       io.stdout(`Initialized Skena project "${projectName}" in ${targetDir}`);
     });
 

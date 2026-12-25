@@ -131,7 +131,11 @@ function lookupPath(
   const parts = path.split('.').filter(Boolean);
   let cur: unknown = root;
   for (const part of parts) {
-    if (cur !== null && typeof cur === 'object' && part in (cur as object)) {
+    if (
+      cur !== null &&
+      typeof cur === 'object' &&
+      Object.prototype.hasOwnProperty.call(cur, part)
+    ) {
       cur = (cur as Record<string, unknown>)[part];
     } else {
       return undefined;
@@ -316,27 +320,64 @@ class ExprParser {
   }
 }
 
+function interpolateOutsideQuotes(
+  expression: string,
+  variables: Record<string, unknown>,
+  profileVariables: Record<string, unknown>,
+): string {
+  let out = '';
+  let i = 0;
+  while (i < expression.length) {
+    const ch = expression[i]!;
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < expression.length) {
+        const c = expression[i]!;
+        out += c;
+        i++;
+        if (c === '\\' && i < expression.length) {
+          out += expression[i]!;
+          i++;
+          continue;
+        }
+        if (c === quote) break;
+      }
+      continue;
+    }
+    if (ch === '$' && expression[i + 1] === '{') {
+      const match = /^\$\{([A-Za-z0-9_]+)\}/.exec(expression.slice(i));
+      if (match?.[1]) {
+        const key = match[1];
+        const val = Object.prototype.hasOwnProperty.call(variables, key)
+          ? variables[key]
+          : profileVariables[key];
+        if (typeof val === 'string') out += JSON.stringify(val);
+        else if (typeof val === 'number' || typeof val === 'boolean') out += String(val);
+        else if (val === null) out += 'null';
+        else if (val === undefined) out += 'undefined';
+        else out += JSON.stringify(String(val));
+        i += match[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 export function evaluateExpression(
   expression: string,
   variables: Record<string, unknown>,
   profileVariables: Record<string, unknown> = variables,
 ): unknown {
-  // Interpolate ${var} placeholders into JSON-safe literals when used outside quotes,
-  // or keep string interpolation intact inside quotes.
-  const preResolved = expression.replace(/\$\{([A-Za-z0-9_]+)\}/g, (_m, key: string) => {
-    const val = Object.prototype.hasOwnProperty.call(variables, key)
-      ? variables[key]
-      : profileVariables[key];
-    if (typeof val === 'string') return JSON.stringify(val);
-    if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-    if (val === null) return 'null';
-    if (val === undefined) return 'undefined';
-    return JSON.stringify(String(val));
-  });
-
-  // Also resolve string literals that contain ${var}
+  const preResolved = interpolateOutsideQuotes(expression, variables, profileVariables);
+  const mergedVars =
+    profileVariables === variables ? variables : { ...profileVariables, ...variables };
   const tokens = tokenize(preResolved).map((t) =>
-    t.type === 'string' ? { ...t, value: String(resolveVariables(t.value, variables)) } : t,
+    t.type === 'string' ? { ...t, value: String(resolveVariables(t.value, mergedVars)) } : t,
   );
   return new ExprParser(tokens, variables, profileVariables).parse();
 }
