@@ -132,6 +132,16 @@ function getKeywordMetadata(): KeywordMeta[] {
   ].map((kw) => KeywordMetaSchema.parse(kw));
 }
 
+export function getTitleBarOverlay(theme: 'dark' | 'light'): {
+  color: string;
+  symbolColor: string;
+  height: number;
+} {
+  return theme === 'light'
+    ? { color: '#ffffff', symbolColor: '#111827', height: 43 }
+    : { color: '#161922', symbolColor: '#e5e7eb', height: 43 };
+}
+
 export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): {
   cleanup: () => void;
 } {
@@ -198,7 +208,12 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
 
   handleSecure(IpcChannels.SETTINGS_UPDATE, async (_ev, raw: unknown) => {
     const patch = UpdateSettingsRequestSchema.parse(raw);
-    return saveSettings(patch);
+    const updated = await saveSettings(patch);
+    const win = getMainWindow();
+    if (process.platform !== 'darwin' && win && !win.isDestroyed()) {
+      win.setTitleBarOverlay(getTitleBarOverlay(updated.theme));
+    }
+    return updated;
   });
 
   handleSecure(IpcChannels.DIALOG_PICK_DIRECTORY, async () => {

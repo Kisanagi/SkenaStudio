@@ -2,23 +2,29 @@ import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { initCrashHandling } from './crash-reporter.js';
 import { resolveAppIconPath } from './icon.js';
-import { registerIpcHandlers } from './ipc.js';
+import { getTitleBarOverlay, registerIpcHandlers } from './ipc.js';
 import { installApplicationMenu } from './menu.js';
 import { isAllowedWindowNavigation } from './security-utils.js';
+import { loadSettings } from './settings.js';
 import { initAutoUpdater } from './updater.js';
 
 initCrashHandling();
 
 let mainWindow: BrowserWindow | null = null;
 
-function createMainWindow(): BrowserWindow {
+function createMainWindow(theme: 'dark' | 'light'): BrowserWindow {
   const iconPath = resolveAppIconPath();
+  const isMac = process.platform === 'darwin';
   const win = new BrowserWindow({
     width: 1360,
     height: 860,
     minWidth: 960,
     minHeight: 640,
     title: 'Skena IDE',
+    backgroundColor: theme === 'light' ? '#f3f4f6' : '#0f1117',
+    autoHideMenuBar: true,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(!isMac ? { titleBarOverlay: getTitleBarOverlay(theme) } : {}),
     ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -58,15 +64,16 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   initAutoUpdater();
   const { cleanup } = registerIpcHandlers(() => mainWindow);
   installApplicationMenu(() => mainWindow);
-  createMainWindow();
+  const { theme } = await loadSettings();
+  createMainWindow(theme);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+      void loadSettings().then((s) => createMainWindow(s.theme));
     }
   });
 
