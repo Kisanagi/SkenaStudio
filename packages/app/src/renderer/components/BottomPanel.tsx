@@ -226,6 +226,7 @@ export function BottomPanel({
           {onToggleMaximize && (
             <button
               className="btn-icon"
+              aria-label={maximized ? 'Kembalikan ukuran panel bawah' : 'Perbesar panel bawah'}
               title={maximized ? 'Kembalikan ukuran panel bawah' : 'Perbesar panel bawah'}
               onClick={onToggleMaximize}
             >
@@ -235,6 +236,7 @@ export function BottomPanel({
           {onToggleCollapse && (
             <button
               className="btn-icon"
+              aria-label={collapsed ? 'Buka panel bawah' : 'Perkecil panel bawah'}
               title={collapsed ? 'Buka panel bawah' : 'Perkecil panel bawah'}
               onClick={onToggleCollapse}
             >
@@ -401,7 +403,7 @@ export function BottomPanel({
                                   </span>
                                 )
                               ) : (
-                                <span style={{ color: 'var(--text-secondary)' }}>—</span>
+                                <span className="muted">-</span>
                               )}
                             </td>
                             <td>
@@ -526,7 +528,7 @@ export function BottomPanel({
                     <td>
                       <code>{issue.file}</code>
                     </td>
-                    <td>{issue.stepId ?? '—'}</td>
+                    <td>{issue.stepId ?? '-'}</td>
                     <td>{issue.message}</td>
                   </tr>
                 ))}

@@ -12,6 +12,7 @@ import { TestSuiteEditor } from './editors/TestSuiteEditor.js';
 
 export function EditorPane() {
   const {
+    project,
     openTabs,
     activeTabPath,
     settings,
@@ -22,6 +23,9 @@ export function EditorPane() {
     saveTab,
     closeTab,
     deleteFile,
+    createItem,
+    setRecorderModalMode,
+    setShowWelcomeModal,
   } = useIdeStore();
   const [confirmDeleteTab, setConfirmDeleteTab] = useState(false);
 
@@ -33,12 +37,21 @@ export function EditorPane() {
 
   return (
     <section className="editor-area">
-      <div className="tab-bar">
+      <div className="tab-bar" role="tablist">
         {openTabs.map((tab) => (
           <div
             key={tab.relPath}
+            role="tab"
+            tabIndex={0}
+            aria-selected={tab.relPath === activeTabPath}
             className={`tab ${tab.relPath === activeTabPath ? 'active' : ''}`}
             onClick={() => void openFile(tab.relPath)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void openFile(tab.relPath);
+              }
+            }}
           >
             <span>
               {tab.name}
@@ -47,6 +60,7 @@ export function EditorPane() {
             {tab.isDirty && (
               <button
                 className="btn-icon"
+                aria-label={`Simpan ${tab.name}`}
                 title="Save (Ctrl+S)"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -58,6 +72,7 @@ export function EditorPane() {
             )}
             <button
               className="btn-icon"
+              aria-label={`Tutup tab ${tab.name}`}
               title="Close"
               onClick={(e) => {
                 e.stopPropagation();
@@ -68,20 +83,12 @@ export function EditorPane() {
             </button>
           </div>
         ))}
-        <div
-          style={{
-            marginLeft: 'auto',
-            marginRight: 8,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            flexShrink: 0,
-          }}
-        >
+        <div className="row" style={{ marginLeft: 'auto', marginRight: 8, gap: 6, flexShrink: 0 }}>
           {activeTab && (
             <>
               <button
                 className="btn-icon"
+                aria-label="Undo"
                 title="Undo (Ctrl+Z)"
                 disabled={activeTab.undoStack.length === 0}
                 onClick={() => undoTab(activeTab.relPath)}
@@ -90,6 +97,7 @@ export function EditorPane() {
               </button>
               <button
                 className="btn-icon"
+                aria-label="Redo"
                 title="Redo (Ctrl+Y)"
                 disabled={activeTab.redoStack.length === 0}
                 onClick={() => redoTab(activeTab.relPath)}
@@ -144,8 +152,33 @@ export function EditorPane() {
 
       <div className="editor-content">
         {!activeTab ? (
-          <div style={{ color: 'var(--text-secondary)', padding: 24 }}>
-            Pilih Test Case, Test Object, Test Suite, atau Profile dari Explorer di sebelah kiri.
+          <div className="empty-state">
+            <div>
+              {project
+                ? 'Belum ada file terbuka. Pilih file dari Explorer atau mulai langkah baru.'
+                : 'Belum ada proyek terbuka. Buka atau buat proyek untuk mulai menulis test.'}
+            </div>
+            <div className="row">
+              {project ? (
+                <>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() =>
+                      void createItem('testCase', `Test Case ${Date.now().toString().slice(-4)}`)
+                    }
+                  >
+                    + Test Case Baru
+                  </button>
+                  <button className="btn" onClick={() => setRecorderModalMode('record')}>
+                    Mulai Rekam Browser
+                  </button>
+                </>
+              ) : (
+                <button className="btn btn-primary" onClick={() => setShowWelcomeModal(true)}>
+                  Buka / Buat Proyek
+                </button>
+              )}
+            </div>
           </div>
         ) : activeTab.relPath.endsWith('.tc.json') ? (
           <TestCaseEditor

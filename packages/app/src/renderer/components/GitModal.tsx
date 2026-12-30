@@ -216,7 +216,7 @@ export function GitModal() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <strong>Diff {selectedFile ? `— ${selectedFile}` : ''}</strong>
+              <strong>Diff {selectedFile ? `(${selectedFile})` : ''}</strong>
               <pre
                 style={{
                   margin: 0,

@@ -176,6 +176,20 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const s = useIdeStore.getState();
+        if (s.showSearchModal) s.setShowSearchModal(false);
+        else if (s.showSettingsModal) s.setShowSettingsModal(false);
+        else if (s.showGitModal) s.setShowGitModal(false);
+        else if (s.showAiModal) s.setShowAiModal(false);
+        else if (s.showMobileModal) s.setShowMobileModal(false);
+        else if (s.showDesktopModal) s.setShowDesktopModal(false);
+        else if (s.showAnalyticsModal) s.setShowAnalyticsModal(false);
+        else if (s.showPluginsModal) s.setShowPluginsModal(false);
+        else if (s.recorderModalMode) s.setRecorderModalMode(null);
+        else if (s.showWelcomeModal && s.project) s.setShowWelcomeModal(false);
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
@@ -233,21 +247,8 @@ export function App() {
     <div className="ide-shell">
       <TopToolbar />
       {hasTrustBanner && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            height: 36,
-            flexShrink: 0,
-            padding: '0 14px',
-            background: 'rgba(245, 158, 11, 0.14)',
-            borderBottom: '1px solid var(--warning)',
-            fontSize: 12,
-            gap: 10,
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <div className="trust-banner">
+          <span className="row">
             <ShieldAlert size={15} color="var(--warning)" />
             <span>
               <strong>Mode Terbatas (Workspace Trust):</strong> Proyek ini belum ditandai tepercaya.

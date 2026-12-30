@@ -1,4 +1,4 @@
-import { Blocks, CheckCircle2, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Blocks, CheckCircle2, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PluginCatalogItemDto } from '../../shared/ipc.js';
 import { useIdeStore } from '../store/useIdeStore.js';
@@ -93,7 +93,11 @@ export function PluginManagerModal() {
           <h2 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Blocks size={18} /> Skena Plugin SDK & Marketplace
           </h2>
-          <button className="btn-icon" onClick={() => setShowPluginsModal(false)}>
+          <button
+            className="btn-icon"
+            aria-label="Tutup"
+            onClick={() => setShowPluginsModal(false)}
+          >
             <X size={16} />
           </button>
         </div>
@@ -135,7 +139,7 @@ export function PluginManagerModal() {
                 </span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>
-                <code>{item.id}</code> — {item.description}
+                <code>{item.id}</code>: {item.description}
               </div>
             </div>
           ))}
@@ -200,7 +204,7 @@ export function PluginManagerModal() {
 
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
           <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-            <Sparkles size={14} /> Buat Starter Plugin Baru (TypeScript SDK)
+            <Plus size={14} /> Buat Starter Plugin Baru (TypeScript SDK)
           </strong>
           <div style={{ display: 'flex', gap: 6 }}>
             <input

@@ -303,13 +303,28 @@ export function RecorderModal() {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 2 }}>
-                          <button className="btn-icon" onClick={() => moveStep(idx, -1)}>
+                          <button
+                            className="btn-icon"
+                            aria-label="Naikkan step"
+                            title="Naikkan step"
+                            onClick={() => moveStep(idx, -1)}
+                          >
                             <ArrowUp size={13} />
                           </button>
-                          <button className="btn-icon" onClick={() => moveStep(idx, 1)}>
+                          <button
+                            className="btn-icon"
+                            aria-label="Turunkan step"
+                            title="Turunkan step"
+                            onClick={() => moveStep(idx, 1)}
+                          >
                             <ArrowDown size={13} />
                           </button>
-                          <button className="btn-icon" onClick={() => removeStep(idx)}>
+                          <button
+                            className="btn-icon"
+                            aria-label="Hapus step"
+                            title="Hapus step"
+                            onClick={() => removeStep(idx)}
+                          >
                             <Trash2 size={13} />
                           </button>
                         </div>
@@ -379,7 +394,7 @@ export function RecorderModal() {
                   }}
                 >
                   <strong>
-                    &lt;{el.tag}&gt; — <code>{el.suggestedId}</code>
+                    &lt;{el.tag}&gt; (<code>{el.suggestedId}</code>)
                     {el.frame ? ` (frame: ${el.frame})` : ''}
                   </strong>
                   <button className="btn btn-primary" onClick={() => void handleSaveSpied(el)}>

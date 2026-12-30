@@ -534,8 +534,8 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
         >
           <span style={{ fontSize: 12, fontWeight: 600 }}>
             {debugPaused
-              ? `⏸ Paused at ${debugPaused.stepId} (${debugPaused.keyword}) — ${debugPaused.reason}`
-              : '🐞 Debug session berjalan…'}
+              ? `Paused at ${debugPaused.stepId} (${debugPaused.keyword}): ${debugPaused.reason}`
+              : 'Debug session berjalan…'}
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             {!debugPaused ? (
@@ -563,7 +563,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
         <div style={{ flex: 1, minHeight: 320, border: '1px solid var(--border)' }}>
           {!parsed.ok && (
             <div style={{ padding: 8, color: 'var(--danger)', fontSize: 12 }}>
-              JSON tidak valid ({parsed.error}) — perbaiki di mode JSON.
+              JSON tidak valid ({parsed.error}): perbaiki di mode JSON.
             </div>
           )}
           <Editor
@@ -591,7 +591,7 @@ export function TestCaseEditor({ relPath, content, onChange }: Props) {
                 Eksekusi: {parsed.data.mode === 'script' ? 'Script TypeScript' : 'Manual Mode'}
               </span>
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                Edit kode TypeScript langsung — dukung <code>await step(...)</code>,{' '}
+                Edit kode TypeScript langsung (mendukung <code>await step(...)</code>,{' '}
                 <code>await callTestCase(...)</code>, <code>if/for/while/try</code>, dan Custom
                 Keywords.
               </span>

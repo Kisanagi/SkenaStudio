@@ -1,5 +1,5 @@
 import type { TestCase, TestStep } from '@skena/schema';
-import { AlertTriangle, Save, Settings, Sparkles } from 'lucide-react';
+import { AlertTriangle, Cpu, Save, Settings } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { slugify } from '../../shared/slug.js';
 import { useIdeStore } from '../store/useIdeStore.js';
@@ -93,7 +93,7 @@ export function AiGenerateModal() {
           }}
         >
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={16} /> Generate Test Case dengan AI
+            <Cpu size={16} /> Generate Test Case dengan AI
           </h2>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
@@ -136,7 +136,7 @@ export function AiGenerateModal() {
             disabled={loading || !prompt.trim()}
             onClick={() => void handleGenerate()}
           >
-            <Sparkles size={14} /> {loading ? 'Menghasilkan langkah…' : 'Generate Test Case'}
+            <Cpu size={14} /> {loading ? 'Menghasilkan langkah…' : 'Generate Test Case'}
           </button>
           {generated && (
             <button className="btn btn-primary" onClick={() => void handleSave()}>

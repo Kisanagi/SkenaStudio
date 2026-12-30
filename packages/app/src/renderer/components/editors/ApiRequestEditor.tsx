@@ -1,5 +1,5 @@
 import { HttpMethodSchema, type ApiAuth, type ApiRequest, type HttpMethod } from '@skena/schema';
-import { Braces, Check, Copy, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
+import { Braces, Check, Copy, Plus, Send, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ApiResponseResult } from '../../../shared/ipc.js';
 import {
@@ -331,10 +331,14 @@ export function ApiRequestEditor({ content, onChange }: Props) {
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={13} color="var(--success)" />
+            <Check size={13} color="var(--success)" />
             {importNotice}
           </span>
-          <button className="btn-icon" onClick={() => setImportNotice(null)}>
+          <button
+            className="btn-icon"
+            aria-label="Tutup notifikasi"
+            onClick={() => setImportNotice(null)}
+          >
             ✕
           </button>
         </div>

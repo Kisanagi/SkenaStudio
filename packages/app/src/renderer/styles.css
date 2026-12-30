@@ -7,12 +7,17 @@
   --border: #2a3042;
   --text-primary: #e5e7eb;
   --text-secondary: #9ca3af;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
+  --accent: #12b76a;
+  --accent-hover: #0ea55f;
+  --accent-fg: #05160e;
   --success: #22c55e;
-  --danger: #ef4444;
+  --danger: #dc2626;
   --warning: #f59e0b;
-  --ripple-color: rgba(147, 197, 253, 0.24);
+  --ripple-color: rgba(18, 183, 106, 0.24);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 140ms;
   --dur-normal: 220ms;
@@ -26,12 +31,13 @@
   --border: #d1d5db;
   --text-primary: #111827;
   --text-secondary: #4b5563;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --success: #16a34a;
-  --danger: #dc2626;
-  --warning: #d97706;
-  --ripple-color: rgba(37, 99, 235, 0.16);
+  --accent: #0f7647;
+  --accent-hover: #0b5c37;
+  --accent-fg: #ffffff;
+  --success: #15803d;
+  --danger: #b91c1c;
+  --warning: #b45309;
+  --ripple-color: rgba(15, 118, 71, 0.16);
 }
 
 * {
@@ -228,7 +234,7 @@ body.is-resizing iframe {
   cursor: pointer;
   user-select: none;
   color: var(--text-primary);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   margin: 0 4px;
   transition:
     background var(--dur-fast) var(--ease-smooth),
@@ -345,7 +351,7 @@ body.is-resizing iframe {
   cursor: pointer;
   font-size: 12px;
   border-bottom: 2px solid transparent;
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   white-space: nowrap;
   transition:
     color var(--dur-fast) var(--ease-smooth),
@@ -377,16 +383,12 @@ body.is-resizing iframe {
   font-size: 12px;
 }
 
-.bottom-content > * {
-  animation: skenaFadeIn var(--dur-fast) var(--ease-smooth);
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -416,17 +418,20 @@ body.is-resizing iframe {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-fg);
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-danger {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
+  font-weight: 600;
 }
 
 .btn-icon {
@@ -435,13 +440,22 @@ body.is-resizing iframe {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   transition:
     background var(--dur-fast) var(--ease-smooth),
     color var(--dur-fast) var(--ease-smooth),
     transform var(--dur-fast) var(--ease-smooth);
+}
+
+.btn:focus-visible,
+.btn-icon:focus-visible,
+.tab:focus-visible,
+.bottom-tab:focus-visible,
+.tree-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .btn-icon:hover:not(:disabled) {
@@ -464,7 +478,7 @@ textarea {
   background: var(--bg-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 5px 8px;
   font-size: 12px;
   transition:
@@ -478,7 +492,7 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.22);
+  box-shadow: 0 0 0 2px rgba(18, 183, 106, 0.25);
 }
 
 table.grid {
@@ -503,7 +517,7 @@ table.grid th {
 .badge {
   display: inline-block;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 600;
 }
@@ -537,7 +551,7 @@ table.grid th {
 .modal {
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 20px;
   width: 520px;
   max-width: 92vw;
@@ -545,6 +559,45 @@ table.grid th {
   overflow-y: auto;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   animation: skenaModalPop var(--dur-normal) var(--ease-smooth);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px;
+  color: var(--text-secondary);
+}
+
+.trust-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid var(--warning);
+  font-size: 12px;
+  gap: 10px;
 }
 
 .modal h2 {

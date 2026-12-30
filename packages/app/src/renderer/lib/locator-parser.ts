@@ -89,7 +89,7 @@ export function validateSelectorString(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (/(?:^|\.)(?:get_by_|getBy|locator\s*\()/i.test(trimmed)) {
-    return 'Format kode Playwright terdeteksi — gunakan string selector (mis. role=button[name="..."], text=..., atau CSS).';
+    return 'Format kode Playwright terdeteksi: gunakan string selector (mis. role=button[name="..."], text=..., atau CSS).';
   }
   return null;
 }

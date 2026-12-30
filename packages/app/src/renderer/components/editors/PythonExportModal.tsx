@@ -97,6 +97,14 @@ export function PythonExportModal({
 
   const filename = suggestedPythonFilename(testCase.name || testCase.id);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const copyCode = async () => {
     if (!code) return;
     try {
@@ -137,7 +145,7 @@ export function PythonExportModal({
           }}
         >
           <h2 style={{ margin: 0 }}>Export Python Playwright ({filename})</h2>
-          <button className="btn-icon" onClick={onClose}>
+          <button className="btn-icon" aria-label="Tutup" onClick={onClose}>
             <X size={16} />
           </button>
         </div>

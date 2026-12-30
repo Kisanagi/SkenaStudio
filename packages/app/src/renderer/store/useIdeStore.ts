@@ -961,7 +961,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
           logs.push({
             timestamp: time,
             level: 'pass',
-            text: `    ✓ ${ev.stepId} (${ev.durationMs}ms)${ev.message ? ` — ${ev.message}` : ''}`,
+            text: `    ✓ ${ev.stepId} (${ev.durationMs}ms)${ev.message ? `: ${ev.message}` : ''}`,
           });
           break;
         }
@@ -984,7 +984,7 @@ export const useIdeStore = create<IdeState>((set, get) => ({
           logs.push({
             timestamp: time,
             level: 'warn',
-            text: `    ⚡ Self-Healed "${ev.objectId}": ${ev.originalType}:${ev.originalValue} → ${ev.healedType}:${ev.healedValue}`,
+            text: `    [Healed] "${ev.objectId}": ${ev.originalType}:${ev.originalValue} -> ${ev.healedType}:${ev.healedValue}`,
           });
           const suggestion: HealedSuggestion = {
             id: `${ev.objectId}-${ev.timestamp}`,

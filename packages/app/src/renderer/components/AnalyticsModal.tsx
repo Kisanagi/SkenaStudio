@@ -68,7 +68,11 @@ export function AnalyticsModal() {
             <button className="btn" disabled={loading} onClick={() => void loadAnalytics()}>
               <RefreshCw size={13} /> Refresh
             </button>
-            <button className="btn-icon" onClick={() => setShowAnalyticsModal(false)}>
+            <button
+              className="btn-icon"
+              aria-label="Tutup"
+              onClick={() => setShowAnalyticsModal(false)}
+            >
               <X size={16} />
             </button>
           </div>
@@ -179,7 +183,7 @@ export function AnalyticsModal() {
                 return (
                   <g key={pt.runId}>
                     <rect x={x} y={y} width={barW} height={h} rx="3" fill={fill}>
-                      <title>{`${pt.suiteName} (${pt.runId}): ${pt.passRate}% (${pt.passed}/${pt.total}) — ${pt.durationMs}ms`}</title>
+                      <title>{`${pt.suiteName} (${pt.runId}): ${pt.passRate}% (${pt.passed}/${pt.total}), ${pt.durationMs}ms`}</title>
                     </rect>
                     <text
                       x={x + barW / 2}

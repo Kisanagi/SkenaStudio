@@ -107,9 +107,18 @@ function TreeItem({
     return (
       <div>
         <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
           className="tree-row"
           style={{ paddingLeft: 8 + depth * 14, justifyContent: 'space-between' }}
           onClick={() => setExpanded(!expanded)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setExpanded(!expanded);
+            }
+          }}
           onContextMenu={(e) => onOpenContextMenu(e, node, depth)}
         >
           <span
@@ -156,6 +165,8 @@ function TreeItem({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       className={`tree-row ${activeTabPath === node.relPath ? 'active' : ''}`}
       style={{ paddingLeft: 24 + depth * 14, justifyContent: 'space-between' }}
       draggable={isObjectFile}
@@ -167,6 +178,12 @@ function TreeItem({
         }
       }}
       onClick={() => void openFile(node.relPath)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          void openFile(node.relPath);
+        }
+      }}
       onContextMenu={(e) => onOpenContextMenu(e, node, depth)}
     >
       <span
@@ -191,6 +208,7 @@ function TreeItem({
         {node.name.endsWith('.tc.json') && (
           <button
             className="btn-icon"
+            aria-label={`Jalankan ${node.name}`}
             title={`Jalankan ${node.name}`}
             disabled={isRunning}
             onClick={() => void startCaseRun(node.relPath)}
@@ -463,9 +481,17 @@ export function ProjectExplorer({
             {reports.slice(0, 10).map((rep) => (
               <div
                 key={rep.relPath}
+                role="button"
+                tabIndex={0}
                 className={`tree-row ${activeReportRelPath === rep.relPath ? 'active' : ''}`}
                 style={{ paddingLeft: 14, justifyContent: 'space-between' }}
                 onClick={() => void openReportHtml(rep.relPath)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    void openReportHtml(rep.relPath);
+                  }
+                }}
               >
                 <span
                   style={{

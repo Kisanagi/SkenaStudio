@@ -47,7 +47,7 @@ export function SearchModal() {
               ? 'Find Usages (Referensi di Proyek)'
               : 'Global Search (Ctrl+Shift+F)'}
           </h3>
-          <button className="btn-icon" onClick={() => setShowSearchModal(false)}>
+          <button className="btn-icon" aria-label="Tutup" onClick={() => setShowSearchModal(false)}>
             <X size={16} />
           </button>
         </div>

@@ -377,7 +377,7 @@ export function SettingsModal() {
                     value={aiProvider}
                     onChange={(e) => handleProviderChange(e.target.value as AiProvider)}
                   >
-                    <option value="ollama">Ollama (Lokal — Gratis, tanpa API Key)</option>
+                    <option value="ollama">Ollama (Lokal, Gratis, tanpa API Key)</option>
                     <option value="openai">OpenAI (BYOK)</option>
                     <option value="gemini">Google Gemini (BYOK)</option>
                     <option value="anthropic">Anthropic Claude (BYOK)</option>

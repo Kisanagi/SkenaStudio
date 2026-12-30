@@ -4,6 +4,7 @@ import {
   Blocks,
   Check,
   CircleDot,
+  Cpu,
   Crosshair,
   FolderOpen,
   GitBranch,
@@ -14,7 +15,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Square,
   StepForward,
   Trash2,
@@ -83,7 +83,7 @@ export function TopToolbar() {
             title={
               trusted
                 ? 'Workspace Trusted (klik untuk kembali ke Mode Terbatas)'
-                : 'Mode Terbatas — klik untuk Trust Project'
+                : 'Mode Terbatas: klik untuk Trust Project'
             }
             style={{
               borderColor: trusted ? 'var(--success)' : 'var(--warning)',
@@ -252,7 +252,7 @@ export function TopToolbar() {
             disabled={isRunning}
             onClick={() => setShowAiModal(true)}
           >
-            <Sparkles size={14} /> {t(lang, 'ai')}
+            <Cpu size={14} /> {t(lang, 'ai')}
           </button>
 
           <button
@@ -303,6 +303,7 @@ export function TopToolbar() {
         )}
         <button
           className="btn-icon"
+          aria-label={t(lang, 'settings')}
           title={t(lang, 'settings')}
           onClick={() => setShowSettingsModal(true)}
         >

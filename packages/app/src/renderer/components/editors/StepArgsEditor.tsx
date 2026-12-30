@@ -25,7 +25,7 @@ export function StepArgsEditor({
   const [preferredMode, setPreferredMode] = useState<'object' | 'selector' | null>(null);
 
   if (argKeys.length === 0) {
-    return compact ? null : <span style={{ color: 'var(--text-secondary)' }}>—</span>;
+    return compact ? null : <span className="muted">-</span>;
   }
 
   const hasDualTarget = argKeys.includes('objectId') && argKeys.includes('selector');
